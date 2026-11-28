@@ -3,6 +3,7 @@ package campaign
 import (
 	"errors"
 	"regexp"
+	"strings"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/app"
@@ -61,4 +62,16 @@ func MakeCampaign(name string, app app.App, infoURL string, startTime, endTime *
 		EndTime:        endTime,
 		DataSourceList: dataSourceList,
 	}
+}
+
+// InfoPage is the address of the campaign's information page: info_url is the base of the campaign's pages
+// (needforheat-manuals campaigns/<name>), the app opens info/, faq/ and privacy/ under it. Without a language, so the
+// manual server picks the language of whoever opens it. A measuring device shows it as a QR code ("Info? Scan!"),
+// for housemates and visitors. "" when the campaign has no info_url.
+func InfoPage(infoURL string) string {
+	base := strings.TrimRight(strings.TrimSpace(infoURL), "/")
+	if base == "" {
+		return ""
+	}
+	return base + "/info/"
 }
