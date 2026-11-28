@@ -16,3 +16,15 @@ func TestNormalizeLanguage(t *testing.T) {
 		}
 	}
 }
+
+func TestInfoPage(t *testing.T) {
+	check := func(in, want string) {
+		if got := InfoPage(in); got != want {
+			t.Errorf("InfoPage(%q) = %q, want %q", in, got, want)
+		}
+	}
+	check("https://manuals.example.org/campaigns/proef-2026", "https://manuals.example.org/campaigns/proef-2026/info/")
+	check(" https://manuals.example.org/campaigns/generic/ ", "https://manuals.example.org/campaigns/generic/info/")
+	check("", "")
+	check("  ", "")
+}

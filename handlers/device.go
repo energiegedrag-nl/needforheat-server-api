@@ -107,6 +107,26 @@ func (h *DeviceHandler) Activate(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// POST /device/info (device token): {"info_url": "..."}, the information page of the campaign of the device's
+// account, or "" without one. The device asks at start-up and shows it as its "Info" QR code. POST, because the
+// firmware has a POST helper only; the body is ignored.
+func (h *DeviceHandler) Info(w http.ResponseWriter, r *http.Request) error {
+	auth, ok := r.Context().Value(AuthorizationCtxKey).(*authorization.Authorization)
+	if !ok || !auth.IsKind(authorization.DeviceToken) {
+		return NewHandlerError(nil, "wrong token kind", http.StatusForbidden).WithMessage("device token required")
+	}
+
+	infoURL, err := h.service.InfoURLForDevice(auth.ID)
+	if err != nil {
+		return NewHandlerError(err, "device not found", http.StatusNotFound)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(struct {
+		InfoURL string `json:"info_url"`
+	}{infoURL})
+}
+
 // Handle API endpoint for getting device information.
 func (h *DeviceHandler) GetDeviceByName(w http.ResponseWriter, r *http.Request) error {
 	deviceName := chi.URLParam(r, "device_name")

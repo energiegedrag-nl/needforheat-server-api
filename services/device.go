@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/authorization"
+	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/campaign"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/device"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/measurement"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/property"
@@ -98,7 +99,30 @@ func (s *DeviceService) Activate(name, activationSecret string) (device.Device, 
 		return device.Device{}, err
 	}
 
+	// Firmware reads device_type.info_url from this reply (generic firmware v3: the "Info" QR code on the screen).
+	d.DeviceType.InfoURL = s.InfoURL(d.AccountID)
+
 	return d, nil
+}
+
+// InfoURL is the information page of the campaign of account accountID (campaign.InfoPage), for the device's
+// "Info" QR code; "" when there is none or the account cannot be read (the device then says it has no page).
+func (s *DeviceService) InfoURL(accountID uint) string {
+	a, err := s.accountService.GetByID(accountID)
+	if err != nil {
+		return ""
+	}
+	return campaign.InfoPage(a.Campaign.InfoURL)
+}
+
+// InfoURLForDevice is InfoURL for the device with this ID: POST /device/info, with which a device that was activated
+// earlier (or whose campaign got another page) fetches the address again at start-up.
+func (s *DeviceService) InfoURLForDevice(id uint) (string, error) {
+	accountID, err := s.GetAccountByDeviceID(id)
+	if err != nil {
+		return "", err
+	}
+	return s.InfoURL(accountID), nil
 }
 
 func (s *DeviceService) AddUpload(id uint, upload upload.Upload) (device.Device, error) {

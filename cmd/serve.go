@@ -76,6 +76,7 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	accountActivationAuth := authHandler.Middleware(authorization.AccountActivationToken)
 	accountAuth := authHandler.Middleware(authorization.AccountToken)
 	deviceORaccountAuth := authHandler.DoubleMiddleware(authorization.DeviceToken, authorization.AccountToken)
+	deviceAuth := authHandler.Middleware(authorization.DeviceToken)
 
 	//Repositories
 	appRepository := repositories.NewAppRepository(db)
@@ -159,6 +160,7 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	r.Route("/device", func(r chi.Router) {
 		r.Method("POST", "/", accountAuth(deviceHandler.Create))                                         // POST on /device.
 		r.Method("POST", "/activate", handlers.Handler(deviceHandler.Activate))                          // POST on /device/activate.
+		r.Method("POST", "/info", deviceAuth(deviceHandler.Info))                                        // POST on /device/info.
 		r.Method("GET", "/{device_name}", accountAuth(deviceHandler.GetDeviceByName))                    // GET on /device/{device_name}.
 		r.Method("GET", "/all", accountAuth(deviceHandler.GetDevicesByAccount))                          // GET on /device/all.
 		r.Method("GET", "/{device_name}/measurements", accountAuth(deviceHandler.GetDeviceMeasurements)) // GET on /device/{device_name}/measurements.
