@@ -7,12 +7,22 @@ API for NeedForHeat data collection platform to enable research.
 > **Own deployment.** This repository is maintained by [energiegedrag-nl](https://github.com/energiegedrag-nl) and deployed under `energiegedrag.nl`. To run your own instance, replace `energiegedrag-nl` by your GitHub organisation and `energiegedrag.nl` by your domain (hosts used: `api.<domain>`, `manuals.<domain>`), consistently in configuration and build settings.
 
 ## Table of contents
+- [Features](#features)
 - [Deploying](#deploying)
 - [Developing](#developing)
 - [Usage](#usage)
 - [License](#license)
 - [Citation](#citation)
 - [Credits](#credits)
+
+## Features
+- Pseudonymous accounts per campaign, activated with an invitation link; no names or e-mail addresses on the server.
+- Device activation with a proof of possession, and uploads of timestamped measurements (with the device's local time offset) from devices, cloud feeds (Enelogic) and energy queries from the app (rounded per property before storage).
+- Campaigns with a data source list, upload schedules for 'late' warnings, a default language, an information page for devices (shown as "Info? Scan!" QR code), and display names of properties per language and campaign.
+- Admin API on a separate listener (port 8082) for the [Energiegedrag Cockpit](https://github.com/energiegedrag-nl/energiegedrag-cockpit): campaigns, accounts and invitations, device inventory for the flash station, return and release of devices (uploads of a released device get 410 Gone), and storage of the Cockpit's encrypted vault.
+- OpenAPI documentation at `/docs`.
+
+To-do: see [TODO.md](TODO.md).
 
 ## Deploying
 For our process to deploy the API to our public server, or update it, see these links:
