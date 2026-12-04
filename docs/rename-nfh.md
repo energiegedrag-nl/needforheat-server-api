@@ -1,6 +1,6 @@
 # Rename device types from twomes- to nfh- (December 2026)
 
-Firmware from generic firmware v3.6 on names its device types `nfh-…` instead of `twomes-…`, for example
+Firmware built on needforheat-generic-firmware with the rename (PR #87) names its device types `nfh-…` instead of `twomes-…`, for example
 `nfh-co2-occupancy-scd41-m5coreink-firmware` and `nfh-p1-reader-firmware`. A device's name starts with the
 CRC-16/XMODEM of its device type name, so devices with the new firmware also get new names.
 
