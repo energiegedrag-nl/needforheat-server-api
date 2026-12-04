@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/devicetype"
 	"github.com/sigurn/crc16"
@@ -85,12 +86,36 @@ func (s *DeviceTypeService) updateDeviceTypeHashes() {
 		return
 	}
 
-	s.hashedDeviceTypes = make(map[string]string)
-
-	table := crc16.MakeTable(crc16.CRC16_XMODEM)
-
+	names := make([]string, 0, len(deviceTypes))
 	for _, deviceType := range deviceTypes {
-		hash := crc16.Checksum([]byte(deviceType.Name), table)
-		s.hashedDeviceTypes[fmt.Sprintf("%X", hash)] = deviceType.Name
+		names = append(names, deviceType.Name)
 	}
+	s.hashedDeviceTypes = deviceTypeHashes(names)
+}
+
+// Prefix of device type names since 4-12-2026 (NFH: NeedForHeat), and the prefix they had before.
+const (
+	deviceTypePrefix       = "nfh-"
+	legacyDeviceTypePrefix = "twomes-"
+)
+
+// deviceTypeHash is the device name prefix that firmware derives from its device type name: CRC-16/XMODEM in hex.
+func deviceTypeHash(name string) string {
+	return fmt.Sprintf("%X", crc16.Checksum([]byte(name), crc16.MakeTable(crc16.CRC16_XMODEM)))
+}
+
+// deviceTypeHashes maps the hash of each device type name to that name. A type renamed from twomes-… to nfh-… also
+// keeps the hash of its old name, so devices with firmware from before the rename can still be provisioned; they
+// get the renamed type. An exact name always wins over an old one.
+func deviceTypeHashes(names []string) map[string]string {
+	hashes := make(map[string]string)
+	for _, name := range names {
+		if rest, ok := strings.CutPrefix(name, deviceTypePrefix); ok {
+			hashes[deviceTypeHash(legacyDeviceTypePrefix+rest)] = name
+		}
+	}
+	for _, name := range names {
+		hashes[deviceTypeHash(name)] = name
+	}
+	return hashes
 }
