@@ -5,10 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/internal/helpers"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/authorization"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/device"
+	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/measurement"
 	"github.com/energiegedrag-nl/needforheat-server-api/services"
 	"github.com/go-chi/chi/v5"
 	"github.com/sirupsen/logrus"
@@ -189,9 +191,38 @@ func (h *DeviceHandler) GetDeviceMeasurements(w http.ResponseWriter, r *http.Req
 		}
 	}
 
+	// Optional: aggregate per 5 or 15 minutes, hour, day, week or month in the time zone tz (default UTC), so that
+	// a chart of a long period needs a mean per bucket rather than every measurement.
+	aggregate := r.URL.Query().Get("aggregate")
+	loc := time.UTC
+	if aggregate != "" {
+		if !measurement.ValidAggregateUnit(aggregate) {
+			return NewHandlerError(nil, "aggregate must be one of "+strings.Join(measurement.AggregateUnits, ", "), http.StatusBadRequest)
+		}
+		if tz := r.URL.Query().Get("tz"); tz != "" {
+			l, err := time.LoadLocation(tz)
+			if err != nil {
+				return NewHandlerError(err, "unknown time zone", http.StatusBadRequest)
+			}
+			loc = l
+		}
+	}
+
 	measurements, err := h.service.GetMeasurementsByDeviceID(device.ID, filters)
 	if err != nil {
 		return NewHandlerError(err, "internal server error", http.StatusInternalServerError).WithMessage("failed when getting measurements")
+	}
+
+	if aggregate != "" {
+		buckets, err := measurement.Aggregate(measurements, aggregate, loc)
+		if err != nil {
+			return NewHandlerError(err, "internal server error", http.StatusInternalServerError)
+		}
+		err = json.NewEncoder(w).Encode(&buckets)
+		if err != nil {
+			return NewHandlerError(err, "internal server error", http.StatusInternalServerError).WithLevel(logrus.ErrorLevel)
+		}
+		return nil
 	}
 
 	err = json.NewEncoder(w).Encode(&measurements)

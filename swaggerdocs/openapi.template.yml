@@ -490,9 +490,23 @@ paths:
             type: integer
           description: Property ID
           required: false
+        - name: aggregate
+          in: query
+          schema:
+            type: string
+            enum: [5m, 15m, hour, day, week, month]
+          description: "Return one bucket per property and period instead of every measurement: count, mean, lowest and highest value (numbers only), and the last value with its time (for meters). Days, weeks (from Monday) and months start at midnight in `tz`."
+          required: false
+        - name: tz
+          in: query
+          schema:
+            type: string
+            example: Europe/Amsterdam
+          description: IANA time zone for `aggregate` (default UTC).
+          required: false
       responses:
         "200":
-          description: OK
+          description: "OK: measurements, or buckets with `aggregate` (fields `property_id`, `time`, `end`, `n`, `mean`, `min`, `max`, `last`, `last_time`; times in Unix seconds)."
           content:
             application/json:
               schema:

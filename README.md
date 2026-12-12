@@ -20,6 +20,7 @@ API for NeedForHeat data collection platform to enable research.
 - Device activation with a proof of possession, and uploads of timestamped measurements (with the device's local time offset) from devices, cloud feeds (Enelogic) and energy queries from the app (rounded per property before storage).
 - Campaigns with a data source list, upload schedules for 'late' warnings, a default language, an information page for devices (shown as "Info? Scan!" QR code), and display names of properties per language and campaign.
 - Admin API on a separate listener (port 8082) for the [Energiegedrag Cockpit](https://github.com/energiegedrag-nl/energiegedrag-cockpit): campaigns, accounts and invitations, device inventory for the flash station, return and release of devices (uploads of a released device get 410 Gone), and storage of the Cockpit's encrypted vault.
+- Measurements per device, also aggregated for charts: `?aggregate=hour&tz=Europe/Amsterdam` (5m, 15m, hour, day, week, month) gives per bucket the count, mean, lowest and highest value and the last value (for meters), with days, weeks and months in the time zone of the household.
 - OpenAPI documentation at `/docs`.
 
 To-do: see [TODO.md](TODO.md).
