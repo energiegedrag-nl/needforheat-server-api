@@ -364,6 +364,10 @@ paths:
                 activation_secret:
                   type: string
                   example: 1029380918
+                single_use_secret:
+                  type: boolean
+                  default: false
+                  description: The secret expires with the first upload after the device activated with it. Set it only in an app that calls PUT /device/{name}/activation_secret when the participant pairs the device again.
       responses:
         "200":
           description: OK
@@ -445,6 +449,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeviceInfo"
+        "400":
+          $ref: "#/components/responses/400BadRequest"
+        "401":
+          $ref: "#/components/responses/401Unauthorized"
+        "403":
+          $ref: "#/components/responses/403Forbidden"
+        "404":
+          $ref: "#/components/responses/404NotFound"
+        "500":
+          $ref: "#/components/responses/500InternalServerError"
+
+  /device/{name}/activation_secret:
+    put:
+      tags:
+        - Device
+      summary: Renew the activation secret of your own device
+      description: The app sends the secret it just scanned, so a device that is already linked to this account can activate once more, e.g. after a change of Wi-Fi network. From then on its secret is for single use.
+      operationId: renewActivationSecret
+      security:
+        - AccountAuthorizationToken: []
+      parameters:
+        - name: name
+          in: path
+          schema:
+            type: string
+          description: Device name
+          required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activation_secret]
+              properties:
+                activation_secret:
+                  type: string
+                  maxLength: 72
+                  example: 1029380918
+      responses:
+        "204":
+          description: The device may activate with this secret
         "400":
           $ref: "#/components/responses/400BadRequest"
         "401":

@@ -18,4 +18,8 @@ type DeviceRepository interface {
 	Delete(Device) error
 	GetAllByAccount(accountID uint) ([]Device, error)
 	IsReleased(id uint) (bool, error)
+	// ExpireUsedSecret ends the single-use secret of a device that activated with it and now uploads.
+	ExpireUsedSecret(id uint, now needforheat.Time) error
+	// RenewSecret stores a new single-use secret (hash) for an unreleased device of this account.
+	RenewSecret(id, accountID uint, secretHash string) error
 }

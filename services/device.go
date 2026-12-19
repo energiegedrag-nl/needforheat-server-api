@@ -11,11 +11,13 @@ import (
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/measurement"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/property"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/upload"
+	"golang.org/x/crypto/bcrypt"
 )
 
 var (
 	ErrDeviceDoesNotBelongToAccount = errors.New("device does not belong to this account")
 	ErrDeviceTypeNameInvalid        = errors.New("device type name invalid")
+	ErrActivationSecretInvalid      = errors.New("activation secret must have 1 to 72 bytes")
 )
 
 type DeviceService struct {
@@ -43,7 +45,7 @@ func NewDeviceService(repository device.DeviceRepository, authService *Authoriza
 	}
 }
 
-func (s *DeviceService) Create(name string, accountID uint, activationSecret string) (device.Device, error) {
+func (s *DeviceService) Create(name string, accountID uint, activationSecret string, singleUse bool) (device.Device, error) {
 	splitDeviceTypeName := strings.Split(name, "-")
 	if len(splitDeviceTypeName) != 2 {
 		return device.Device{}, ErrDeviceTypeNameInvalid
@@ -56,7 +58,29 @@ func (s *DeviceService) Create(name string, accountID uint, activationSecret str
 	}
 
 	d := device.MakeDevice(name, deviceType, accountID, activationSecret)
+	d.SingleUseSecret = singleUse
 	return s.repository.Create(d)
+}
+
+// RenewActivationSecret lets the participant pair their own device again (a new Wi-Fi network, or a new code after
+// switching it on): the device may activate once with the secret the app just scanned. Only for a device of this
+// account; moving a device to another account stays the researcher's release.
+func (s *DeviceService) RenewActivationSecret(name string, accountID uint, activationSecret string) error {
+	if len(activationSecret) == 0 || len(activationSecret) > 72 { // bcrypt takes at most 72 bytes
+		return ErrActivationSecretInvalid
+	}
+	d, err := s.repository.Find(device.Device{Name: name})
+	if err != nil {
+		return err
+	}
+	if d.AccountID != accountID {
+		return ErrDeviceDoesNotBelongToAccount
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(activationSecret), 12)
+	if err != nil {
+		return err
+	}
+	return s.repository.RenewSecret(d.ID, accountID, string(hash))
 }
 
 func (s *DeviceService) GetByID(id uint) (device.Device, error) {

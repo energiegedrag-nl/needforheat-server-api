@@ -30,6 +30,9 @@ type DeviceModel struct {
 	ActivationSecretHash string
 	ActivatedAt          *needforheat.Time
 	ReleasedAt           *needforheat.Time
+	SingleUseSecret      bool `gorm:"not null;default:false"`
+	SecretActivatedAt    *needforheat.Time
+	SecretExpiredAt      *needforheat.Time
 	Uploads              []UploadModel `gorm:"polymorphic:Instance;"`
 }
 
@@ -55,6 +58,9 @@ func MakeDeviceModel(device device.Device) DeviceModel {
 		ActivationSecretHash: device.ActivationSecretHash,
 		ActivatedAt:          device.ActivatedAt,
 		ReleasedAt:           device.ReleasedAt,
+		SingleUseSecret:      device.SingleUseSecret,
+		SecretActivatedAt:    device.SecretActivatedAt,
+		SecretExpiredAt:      device.SecretExpiredAt,
 		Uploads:              uploadModels,
 	}
 }
@@ -75,6 +81,9 @@ func (m *DeviceModel) fromModel() device.Device {
 		ActivationSecretHash: m.ActivationSecretHash,
 		ActivatedAt:          m.ActivatedAt,
 		ReleasedAt:           m.ReleasedAt,
+		SingleUseSecret:      m.SingleUseSecret,
+		SecretActivatedAt:    m.SecretActivatedAt,
+		SecretExpiredAt:      m.SecretExpiredAt,
 		Uploads:              uploads,
 	}
 }
@@ -218,4 +227,28 @@ func (r *DeviceRepository) IsReleased(id uint) (bool, error) {
 	var count int64
 	err := r.db.Model(&DeviceModel{}).Where("id = ? AND released_at IS NOT NULL", id).Count(&count).Error
 	return count > 0, err
+}
+
+// ExpireUsedSecret ends the single-use secret of a device that activated with it and now uploads. A renewed secret
+// that was not used yet stays valid: the device may still upload with its old token until it is paired again.
+func (r *DeviceRepository) ExpireUsedSecret(id uint, now needforheat.Time) error {
+	return r.db.Model(&DeviceModel{}).
+		Where("id = ? AND single_use_secret = ? AND secret_activated_at IS NOT NULL AND secret_expired_at IS NULL", id, true).
+		Update("secret_expired_at", now).Error
+}
+
+// RenewSecret stores a new single-use secret (hash) for an unreleased device of this account. activated_at stays:
+// the device keeps its token, and the app keeps showing it as paired, until it activates again.
+func (r *DeviceRepository) RenewSecret(id, accountID uint, secretHash string) error {
+	result := r.db.Model(&DeviceModel{}).
+		Where("id = ? AND account_id = ? AND released_at IS NULL", id, accountID).
+		Updates(map[string]any{"activation_secret_hash": secretHash, "single_use_secret": true,
+			"secret_activated_at": nil, "secret_expired_at": nil})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }

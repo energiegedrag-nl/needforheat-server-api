@@ -20,6 +20,9 @@ name {label: "String, unique, non-null"}
 +account_id {label: "Integer, non-null"}
 activation_secret_hash {label: "String, unique, non-null"}
 activated_at {label: "Timestamp"}
+single_use_secret {label: "Boolean, non-null"}
+secret_activated_at {label: "Timestamp"}
+secret_expired_at {label: "Timestamp"}
 
 [Property]
 *id {label: "Integer"}
