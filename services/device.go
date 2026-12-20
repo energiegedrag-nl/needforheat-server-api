@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/energiegedrag-nl/needforheat-server-api/needforheat"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/authorization"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/campaign"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/device"
