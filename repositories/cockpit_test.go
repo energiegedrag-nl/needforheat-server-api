@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -129,6 +130,9 @@ func TestCockpitCampaignStatus(t *testing.T) {
 	must(t, err)
 	if len(overview.Campaigns) != 1 || overview.Campaigns[0].DataSourceList != "Thuis" || len(overview.Apps) != 1 || overview.DataSourceLists[0].Items != 2 {
 		t.Errorf("overview: %+v", overview)
+	}
+	if got := strings.Join(overview.DataSourceLists[0].DeviceTypes, ","); got != "P1-Reader,Living-Room-Module" {
+		t.Errorf("device types of the list, in list order: %q", got)
 	}
 
 	end := now.Add(90 * 24 * time.Hour).Unix()

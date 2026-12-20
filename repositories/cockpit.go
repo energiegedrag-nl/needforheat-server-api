@@ -78,11 +78,33 @@ func (r *CockpitRepository) listNames() (map[uint]string, []cockpit.DataSourceLi
 	if err := r.db.Preload("Items").Order("id").Find(&lists).Error; err != nil {
 		return nil, nil, err
 	}
+	var rows []struct {
+		ListID uint
+		Name   string
+	}
+	err := r.db.Table("data_source_list_items AS i").
+		Select("i.data_source_list_model_id AS list_id, d.name").
+		Joins("JOIN data_source_type t ON t.id = i.data_source_type_model_id AND t.deleted_at IS NULL").
+		Joins("JOIN device_type d ON d.id = t.type_instance_id").
+		Where("t.type_instance_type = ?", "device_type").
+		Order("i.`order`, i.id").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, nil, err
+	}
+	deviceTypes := map[uint][]string{}
+	for _, row := range rows {
+		deviceTypes[row.ListID] = append(deviceTypes[row.ListID], row.Name)
+	}
 	names := map[uint]string{}
 	out := []cockpit.DataSourceList{}
 	for _, l := range lists {
 		names[l.ID] = l.Name
-		out = append(out, cockpit.DataSourceList{ID: l.ID, Name: l.Name, Items: len(l.Items)})
+		types := deviceTypes[l.ID]
+		if types == nil {
+			types = []string{} // [] in JSON, not null
+		}
+		out = append(out, cockpit.DataSourceList{ID: l.ID, Name: l.Name, Items: len(l.Items), DeviceTypes: types})
 	}
 	return names, out, nil
 }

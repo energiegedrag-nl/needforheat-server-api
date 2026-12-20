@@ -45,6 +45,9 @@ type DataSourceList struct {
 	ID    uint   `json:"id"`
 	Name  string `json:"name"`
 	Items int    `json:"items"`
+	// DeviceTypes are the names of the device types in the list, in list order; a type that is in the list twice is here
+	// twice. For the sheet with the contents of the box (energiegedrag-cockpit, local vault).
+	DeviceTypes []string `json:"device_types"`
 }
 
 type Campaign struct {
