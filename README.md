@@ -56,6 +56,7 @@ services:
       - NFH_DOWNLOAD_TIME=04h00m # 04:00 UTC
       - NFH_ADMIN_ADDR=:8082 # Listen address of the routes that need an admin token (default :8082; empty: not served).
       - NFH_TIMEZONE=Europe/Amsterdam # Local time offset sent to devices with each upload (default Europe/Amsterdam).
+      - NFH_INVITATION_CODES=false # true: short codes in new invitations (default false). Old and new links always work; switch on once the apps in use ask the server whom a code is for.
     depends_on:
       - db
 

@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -136,13 +137,22 @@ func (h *CockpitHandler) CreateAccounts(w http.ResponseWriter, r *http.Request) 
 	return writeJSON(w, invitations) // Handler.ServeHTTP answers 200, like the other create routes
 }
 
-// POST /admin/accounts/{account_id}/invitation: a new invitation link for a participant who has not activated yet.
+// POST /admin/accounts/{account_id}/invitation: a new invitation link for a participant. One who is active already is
+// refused (409), unless the body asks for it: {"reinvite": true, "revoke_now": false}. revoke_now ends the access of
+// the phone in use at once instead of when the new invitation is used.
 func (h *CockpitHandler) NewInvitation(w http.ResponseWriter, r *http.Request) error {
 	id, err := idParam(r, "account_id")
 	if err != nil {
 		return err
 	}
-	a, err := h.accountService.NewInvitation(id)
+	var request struct {
+		Reinvite  bool `json:"reinvite"`
+		RevokeNow bool `json:"revoke_now"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil && !errors.Is(err, io.EOF) { // no body: all false
+		return NewHandlerError(err, "bad request", http.StatusBadRequest)
+	}
+	a, err := h.accountService.NewInvitation(id, request.Reinvite, request.RevokeNow)
 	if err != nil {
 		if errors.Is(err, account.ErrAccountAlreadyActivated) {
 			return NewHandlerError(err, "account is already activated", http.StatusConflict)

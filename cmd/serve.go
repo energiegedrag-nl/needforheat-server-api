@@ -8,6 +8,7 @@ import (
 	"net/rpc"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -73,7 +74,6 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	adminHandler := handlers.NewAdminHandler(adminService)
 
 	adminAuth := authHandler.Middleware(authorization.AdminToken)
-	accountActivationAuth := authHandler.Middleware(authorization.AccountActivationToken)
 	accountAuth := authHandler.Middleware(authorization.AccountToken)
 	deviceORaccountAuth := authHandler.DoubleMiddleware(authorization.DeviceToken, authorization.AccountToken)
 	deviceAuth := authHandler.Middleware(authorization.DeviceToken)
@@ -86,6 +86,7 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	propertyRepository := repositories.NewPropertyRepository(db)
 	uploadRepository := repositories.NewUploadRepository(db)
 	accountRepository := repositories.NewAccountRepository(db)
+	authHandler.CheckAccountTokens(accountRepository)
 	deviceTypeRepository := repositories.NewDeviceTypeRepository(db)
 	deviceRepository := repositories.NewDeviceRepository(db)
 	dataSourceListRepository := repositories.NewDataSourceListRepository(db)
@@ -111,6 +112,7 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	uploadService := services.NewUploadService(uploadRepository, deviceRepository, propertyService)
 	cloudFeedService := services.NewCloudFeedService(cloudFeedRepository, cloudFeedTypeRepository, uploadService)
 	accountService := services.NewAccountService(accountRepository, authService, appService, campaignService, cloudFeedService, dataSourceTypeService)
+	accountService.UseInvitationCodes(config.InvitationCodes)
 	energyQueryService := services.NewEnergyQueryService(energyQueryRepository, authService, energyQueryTypeService, accountService, uploadService)
 	deviceService := services.NewDeviceService(deviceRepository, authService, deviceTypeService, accountService, uploadService)
 	apiKeyService := services.NewAPIKeyService(apiKeyRepository)
@@ -148,7 +150,9 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	r := newRouter()
 
 	r.Route("/account", func(r chi.Router) {
-		r.Method("POST", "/activate", accountActivationAuth(accountHandler.Activate)) // POST on /account/activate.
+		// Both check the invitation in the Authorization header themselves: a short code or a JWT.
+		r.Method("POST", "/activate", handlers.Handler(accountHandler.Activate))    // POST on /account/activate.
+		r.Method("GET", "/invitation", handlers.Handler(accountHandler.Invitation)) // GET on /account/invitation.
 
 		r.Route("/{account_id}", func(r chi.Router) {
 			r.Method("GET", "/", accountAuth(accountHandler.GetAccountByID))                     // GET on /account/{account_id}.
@@ -267,6 +271,7 @@ type Configuration struct {
 	BaseURL           string
 	AdminAddr         string         // Listen address of the admin routes; empty: not served.
 	Location          *time.Location // Time zone whose offset devices get for their screen.
+	InvitationCodes   bool           // Put a short code in new invitations instead of a JWT.
 	downloadStartTime time.Time
 }
 
@@ -313,11 +318,20 @@ func getConfiguration() Configuration {
 		logrus.Fatal("NFH_TIMEZONE: ", err)
 	}
 
+	invitationCodes := false
+	if value := os.Getenv("NFH_INVITATION_CODES"); value != "" {
+		invitationCodes, err = strconv.ParseBool(value)
+		if err != nil {
+			logrus.Fatal("NFH_INVITATION_CODES: ", err)
+		}
+	}
+
 	return Configuration{
 		DatabaseDSN:       dsn,
 		BaseURL:           baseURL,
 		AdminAddr:         adminAddr,
 		Location:          location,
+		InvitationCodes:   invitationCodes,
 		downloadStartTime: downloadStartTime,
 	}
 }

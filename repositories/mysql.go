@@ -52,6 +52,7 @@ func NewDatabaseConnectionAndMigrate(ctx context.Context, dsn string) (db *gorm.
 				&CampaignModel{},
 				&DataSourceTypeModel{},
 				&AccountModel{},
+				&AccountInvitationModel{},
 				&CloudFeedModel{},
 				&PropertyModel{},
 				&UploadModel{},

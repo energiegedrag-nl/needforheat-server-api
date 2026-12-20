@@ -8,6 +8,15 @@ entity {bgcolor: "#ececfc"}
 *id {label: "Integer"} 
 +campaign_id {label: "Integer, non-null"}
 activated_at {label: "Timestamp"}
+tokens_valid_from {label: "Integer, Unix time"}
+
+[AccountInvitation]
+*id {label: "Integer"}
++account_id {label: "Integer, non-null"}
+code_hash {label: "String, unique, non-null"}
+created_at {label: "Integer, Unix time, non-null"}
+expires_at {label: "Integer, Unix time, non-null"}
+used_at {label: "Integer, Unix time"}
 
 [DeviceType]
 *id {label: "Integer"}
@@ -118,6 +127,7 @@ api_key {label: "String"}
 App 1--* Campaign
 Campaign 1--* Account
 Account 1--* Device
+Account 1--* AccountInvitation
 Device *--1 DeviceType
 Device 1--* Upload {label: "instance id"}
 Upload 1--* Measurement

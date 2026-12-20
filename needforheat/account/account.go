@@ -2,7 +2,6 @@ package account
 
 import (
 	"errors"
-	"time"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/campaign"
@@ -34,18 +33,4 @@ func MakeAccount(campaign campaign.Campaign) Account {
 	return Account{
 		Campaign: campaign,
 	}
-}
-
-// Activate an account.
-// An error will be returned if the account is already activated.
-func (a *Account) Activate() error {
-	if a.ActivatedAt != nil {
-		return ErrAccountAlreadyActivated
-	}
-
-	now := time.Now().Unix()
-	activatedAt := needforheat.Time(time.Unix(now, 0))
-	a.ActivatedAt = &activatedAt
-
-	return nil
 }

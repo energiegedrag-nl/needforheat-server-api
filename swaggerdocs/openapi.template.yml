@@ -221,6 +221,35 @@ paths:
         '500':
           $ref: '#/components/responses/500InternalServerError'
 
+  /account/invitation:
+    get:
+      tags:
+        - Account
+      summary: Which account an invitation is for, and whether it can still be used
+      operationId: getInvitation
+      security:
+        - AccountActivationToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id:
+                    type: integer
+                    example: 1
+                  state:
+                    type: string
+                    enum: [open, used, expired]
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
   /account/{id}:
     get:
       tags:

@@ -23,6 +23,7 @@ type AccountModel struct {
 	CampaignModelID uint `gorm:"column:campaign_id"`
 	Campaign        CampaignModel
 	ActivatedAt     *needforheat.Time
+	TokensValidFrom *int64 // Unix seconds; account tokens issued before this are refused
 	CloudFeeds      []CloudFeedModel `gorm:"foreignKey:AccountID"`
 	Devices         []DeviceModel
 }
