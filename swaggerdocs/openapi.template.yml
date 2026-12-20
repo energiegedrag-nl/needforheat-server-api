@@ -367,7 +367,7 @@ paths:
                 single_use_secret:
                   type: boolean
                   default: false
-                  description: The secret expires with the first upload after the device activated with it. Set it only in an app that calls PUT /device/{name}/activation_secret when the participant pairs the device again.
+                  description: The secret expires with the first upload after the device activated with it, and at the latest one hour after it was registered or renewed. Each activation ends the earlier tokens of the device. Set it only in an app that calls PUT /device/{name}/activation_secret when the participant pairs the device again.
       responses:
         "200":
           description: OK
@@ -465,7 +465,7 @@ paths:
       tags:
         - Device
       summary: Renew the activation secret of your own device
-      description: The app sends the secret it just scanned, so a device that is already linked to this account can activate once more, e.g. after a change of Wi-Fi network. From then on its secret is for single use.
+      description: The app sends the secret it just scanned, so a device that is already linked to this account can activate once more, e.g. after a change of Wi-Fi network. From then on its secret is for single use, within one hour; activating ends the earlier tokens of the device.
       operationId: renewActivationSecret
       security:
         - AccountAuthorizationToken: []

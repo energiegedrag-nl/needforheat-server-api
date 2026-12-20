@@ -1,6 +1,9 @@
 package repositories
 
 import (
+	"errors"
+	"time"
+
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/device"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/measurement"
@@ -33,6 +36,8 @@ type DeviceModel struct {
 	SingleUseSecret      bool `gorm:"not null;default:false"`
 	SecretActivatedAt    *needforheat.Time
 	SecretExpiredAt      *needforheat.Time
+	SecretValidUntil     *needforheat.Time
+	TokensValidFrom      *needforheat.Time
 	Uploads              []UploadModel `gorm:"polymorphic:Instance;"`
 }
 
@@ -61,6 +66,8 @@ func MakeDeviceModel(device device.Device) DeviceModel {
 		SingleUseSecret:      device.SingleUseSecret,
 		SecretActivatedAt:    device.SecretActivatedAt,
 		SecretExpiredAt:      device.SecretExpiredAt,
+		SecretValidUntil:     device.SecretValidUntil,
+		TokensValidFrom:      device.TokensValidFrom,
 		Uploads:              uploadModels,
 	}
 }
@@ -84,6 +91,8 @@ func (m *DeviceModel) fromModel() device.Device {
 		SingleUseSecret:      m.SingleUseSecret,
 		SecretActivatedAt:    m.SecretActivatedAt,
 		SecretExpiredAt:      m.SecretExpiredAt,
+		SecretValidUntil:     m.SecretValidUntil,
+		TokensValidFrom:      m.TokensValidFrom,
 		Uploads:              uploads,
 	}
 }
@@ -239,11 +248,11 @@ func (r *DeviceRepository) ExpireUsedSecret(id uint, now needforheat.Time) error
 
 // RenewSecret stores a new single-use secret (hash) for an unreleased device of this account. activated_at stays:
 // the device keeps its token, and the app keeps showing it as paired, until it activates again.
-func (r *DeviceRepository) RenewSecret(id, accountID uint, secretHash string) error {
+func (r *DeviceRepository) RenewSecret(id, accountID uint, secretHash string, validUntil needforheat.Time) error {
 	result := r.db.Model(&DeviceModel{}).
 		Where("id = ? AND account_id = ? AND released_at IS NULL", id, accountID).
 		Updates(map[string]any{"activation_secret_hash": secretHash, "single_use_secret": true,
-			"secret_activated_at": nil, "secret_expired_at": nil})
+			"secret_activated_at": nil, "secret_expired_at": nil, "secret_valid_until": validUntil})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -251,4 +260,19 @@ func (r *DeviceRepository) RenewSecret(id, accountID uint, secretHash string) er
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+// AcceptsDeviceToken reports whether a device token issued at this time is still valid: not from before the last
+// activation of a device with a single-use secret. Unknown devices are left to the handlers, as before.
+func (r *DeviceRepository) AcceptsDeviceToken(id uint, issuedAt time.Time) (bool, error) {
+	var m DeviceModel
+	err := r.db.Select("id", "tokens_valid_from").Where("id = ?", id).Take(&m).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	d := device.Device{TokensValidFrom: m.TokensValidFrom}
+	return d.AcceptsToken(issuedAt), nil
 }

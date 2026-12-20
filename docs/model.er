@@ -23,6 +23,8 @@ activated_at {label: "Timestamp"}
 single_use_secret {label: "Boolean, non-null"}
 secret_activated_at {label: "Timestamp"}
 secret_expired_at {label: "Timestamp"}
+secret_valid_until {label: "Timestamp"}
+tokens_valid_from {label: "Timestamp"}
 
 [Property]
 *id {label: "Integer"}

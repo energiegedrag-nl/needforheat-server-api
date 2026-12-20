@@ -88,6 +88,7 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	accountRepository := repositories.NewAccountRepository(db)
 	deviceTypeRepository := repositories.NewDeviceTypeRepository(db)
 	deviceRepository := repositories.NewDeviceRepository(db)
+	authHandler.CheckDeviceTokens(deviceRepository)
 	dataSourceListRepository := repositories.NewDataSourceListRepository(db)
 	dataSourceTypeRepository := repositories.NewDataSourceTypeRepository(db)
 	energyQueryRepository := repositories.NewEnergyQueryRepository(db)

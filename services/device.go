@@ -58,7 +58,9 @@ func (s *DeviceService) Create(name string, accountID uint, activationSecret str
 	}
 
 	d := device.MakeDevice(name, deviceType, accountID, activationSecret)
-	d.SingleUseSecret = singleUse
+	if singleUse {
+		d.MakeSecretSingleUse(time.Now())
+	}
 	return s.repository.Create(d)
 }
 
@@ -80,7 +82,7 @@ func (s *DeviceService) RenewActivationSecret(name string, accountID uint, activ
 	if err != nil {
 		return err
 	}
-	return s.repository.RenewSecret(d.ID, accountID, string(hash))
+	return s.repository.RenewSecret(d.ID, accountID, string(hash), needforheat.Time(time.Now().Add(device.SingleUseSecretLifetime)))
 }
 
 func (s *DeviceService) GetByID(id uint) (device.Device, error) {

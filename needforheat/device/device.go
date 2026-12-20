@@ -13,8 +13,13 @@ import (
 
 var (
 	ErrDeviceActivationSecretIncorrect = errors.New("device activation_secret is incorrect")
-	ErrDeviceActivationSecretUsed      = errors.New("device activation_secret was already used")
+	ErrDeviceActivationSecretUsed      = errors.New("device activation_secret was already used or is too old")
 )
+
+// SingleUseSecretLifetime is how long a single-use secret can activate the device after the app registered or renewed
+// it. The app renews it just before it sends the Wi-Fi credentials, so a device needs it within minutes; the rest is
+// room for retries. It closes the secret again after a pairing that never finished, e.g. a wrong Wi-Fi password.
+const SingleUseSecretLifetime = time.Hour
 
 // A Device is collects measurements in a subject's account.
 type Device struct {
@@ -40,6 +45,23 @@ type Device struct {
 	// SecretExpiredAt is set by the first upload after SecretActivatedAt. Until then the device may activate again,
 	// because the answer with its token can get lost.
 	SecretExpiredAt *needforheat.Time `json:"-"`
+	// SecretValidUntil is the end of SingleUseSecretLifetime; nil: no limit (a secret that is not for single use).
+	SecretValidUntil *needforheat.Time `json:"-"`
+	// TokensValidFrom: device tokens issued before this time are refused. Set when a device with a single-use secret
+	// activates, so whoever got an earlier token is out as soon as the participant pairs the device again.
+	TokensValidFrom *needforheat.Time `json:"-"`
+}
+
+// MakeSecretSingleUse makes the current activation secret valid for one activation, for a limited time.
+func (d *Device) MakeSecretSingleUse(now time.Time) {
+	until := needforheat.Time(now.Add(SingleUseSecretLifetime))
+	d.SingleUseSecret = true
+	d.SecretValidUntil = &until
+}
+
+// AcceptsToken reports whether a device token issued at this time is still valid. Tokens have whole seconds.
+func (d *Device) AcceptsToken(issuedAt time.Time) bool {
+	return d.TokensValidFrom == nil || issuedAt.Unix() >= d.TokensValidFrom.Unix()
 }
 
 // Create a new Device.
@@ -76,14 +98,18 @@ func (d *Device) Activate(activationSecret string) error {
 	if activationSecret == "" || bcrypt.CompareHashAndPassword([]byte(d.ActivationSecretHash), []byte(activationSecret)) != nil {
 		return ErrDeviceActivationSecretIncorrect
 	}
-	if d.SingleUseSecret && d.SecretExpiredAt != nil {
+	now := time.Now().Unix()
+	if d.SingleUseSecret && (d.SecretExpiredAt != nil || d.SecretValidUntil != nil && now > d.SecretValidUntil.Unix()) {
 		return ErrDeviceActivationSecretUsed
 	}
 
-	now := time.Now().Unix()
 	activatedAt := needforheat.Time(time.Unix(now, 0))
 	d.ActivatedAt = &activatedAt
 	d.SecretActivatedAt = &activatedAt
+	// Not for other devices: there anyone with a photo of the QR code could activate and so cut off the real device.
+	if d.SingleUseSecret {
+		d.TokensValidFrom = &activatedAt
+	}
 
 	return nil
 }

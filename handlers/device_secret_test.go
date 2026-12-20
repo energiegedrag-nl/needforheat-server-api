@@ -72,6 +72,7 @@ func newServer(t *testing.T) *server {
 		services.NewDeviceTypeService(repositories.NewDeviceTypeRepository(db), properties), accounts, uploads))
 	upload := handlers.NewUploadHandler(uploads, time.UTC)
 	authHandler := handlers.NewAuthorizationHandler(auth)
+	authHandler.CheckDeviceTokens(deviceRepo)
 	accountAuth := authHandler.Middleware(authorization.AccountToken)
 
 	r := chi.NewRouter()
@@ -122,9 +123,19 @@ func (s *server) activate(want int, secret string) string {
 	return d.Token
 }
 
+func (s *server) set(column string, value time.Time) {
+	s.t.Helper()
+	check(s.t, s.db.Model(&repositories.DeviceModel{}).Where("name = ?", deviceName).Update(column, value).Error)
+}
+
 func (s *server) upload(token string) {
 	s.t.Helper()
-	s.do(200, "POST", "/upload", token, `{"device_time":1797700000,"measurements":[{"property":{"name":"heartbeat"},"time":1797700000,"value":"1"}]}`)
+	s.uploadWant(200, token)
+}
+
+func (s *server) uploadWant(want int, token string) {
+	s.t.Helper()
+	s.do(want, "POST", "/upload", token, `{"device_time":1797700000,"measurements":[{"property":{"name":"heartbeat"},"time":1797700000,"value":"1"}]}`)
 }
 
 func (s *server) renew(want, account int, secret string) {
@@ -164,6 +175,46 @@ func TestPairingAgainAfterWifiReset(t *testing.T) {
 	s.activate(403, secret)
 	s.upload(s.activate(200, "42"))
 	s.activate(403, "42")
+}
+
+// A pairing that never finished, e.g. with a wrong Wi-Fi password, must not leave a usable secret behind.
+func TestUnusedSecretExpires(t *testing.T) {
+	s := newServer(t)
+	s.create(`,"single_use_secret":true`)
+	s.set("secret_valid_until", time.Now().Add(-2*time.Second))
+	s.activate(403, secret)
+	s.renew(204, 0, secret)
+	s.activate(200, secret)
+	s.set("secret_valid_until", time.Now().Add(-2*time.Second))
+	s.activate(403, secret)
+}
+
+// Whoever activated with a photo of the QR code is out once the participant pairs the device again.
+func TestActivationEndsEarlierTokens(t *testing.T) {
+	s := newServer(t)
+	s.create(`,"single_use_secret":true`)
+	stranger := s.activate(200, secret)
+	s.upload(stranger)
+	s.renew(204, 0, secret)
+	s.upload(stranger) // until the device activates
+
+	time.Sleep(1100 * time.Millisecond) // tokens have whole seconds
+	token := s.activate(200, secret)
+	s.uploadWant(401, stranger)
+	s.upload(token)
+	s.renew(204, 0, secret)
+	s.uploadWant(401, stranger) // renewing does not bring it back
+	s.upload(token)
+}
+
+// Without single-use secrets anyone with a photo could activate and so cut off the real device.
+func TestActivationKeepsTokensOfOlderApp(t *testing.T) {
+	s := newServer(t)
+	s.create("")
+	token := s.activate(200, secret)
+	time.Sleep(1100 * time.Millisecond)
+	s.activate(200, secret)
+	s.upload(token)
 }
 
 // Apps that do not know single-use secrets do not renew them: for their devices nothing changes.
