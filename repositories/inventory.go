@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat"
+	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/device"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/inventory"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -300,7 +301,9 @@ func renewActivationSecret(tx *gorm.DB, name string, accountID uint, secret stri
 	}
 	result := tx.Model(&DeviceModel{}).
 		Where("name = ? AND account_id = ? AND released_at IS NULL", name, accountID).
-		Updates(map[string]any{"activation_secret_hash": string(hash), "activated_at": nil})
+		Updates(map[string]any{"activation_secret_hash": string(hash), "activated_at": nil,
+			"secret_activated_at": nil, "secret_expired_at": nil,
+			"secret_valid_until": needforheat.Time(time.Now().Add(device.SingleUseSecretLifetime))})
 	if result.Error != nil {
 		return "", result.Error
 	}

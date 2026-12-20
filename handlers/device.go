@@ -44,7 +44,7 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) error {
 		return NewHandlerError(err, "wrong token kind", http.StatusForbidden).WithMessage("wrong token kind was used")
 	}
 
-	device, err := h.service.Create(request.Name, auth.ID, request.ActivationSecret)
+	device, err := h.service.Create(request.Name, auth.ID, request.ActivationSecret, request.SingleUseSecret)
 	if err != nil {
 		if helpers.IsMySQLRecordNotFoundError(err) {
 			return NewHandlerError(err, "not found", http.StatusNotFound)
@@ -91,7 +91,7 @@ func (h *DeviceHandler) Activate(w http.ResponseWriter, r *http.Request) error {
 
 	d, err := h.service.Activate(request.Name, authHeader)
 	if err != nil {
-		if errors.Is(err, device.ErrDeviceActivationSecretIncorrect) {
+		if errors.Is(err, device.ErrDeviceActivationSecretIncorrect) || errors.Is(err, device.ErrDeviceActivationSecretUsed) {
 			return NewHandlerError(err, "forbidden", http.StatusForbidden)
 		}
 
@@ -107,6 +107,37 @@ func (h *DeviceHandler) Activate(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	return nil
+}
+
+// PUT /device/{device_name}/activation_secret (account token): {"activation_secret": "..."}, the secret the app just
+// scanned from the participant's own device, so it can activate once more. 204 without content.
+func (h *DeviceHandler) RenewActivationSecret(w http.ResponseWriter, r *http.Request) error {
+	var request struct {
+		ActivationSecret string `json:"activation_secret"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		return NewHandlerError(err, "bad request", http.StatusBadRequest)
+	}
+
+	auth, ok := r.Context().Value(AuthorizationCtxKey).(*authorization.Authorization)
+	if !ok || !auth.IsKind(authorization.AccountToken) {
+		return NewHandlerError(nil, "wrong token kind", http.StatusForbidden).WithMessage("account token required")
+	}
+
+	err := h.service.RenewActivationSecret(chi.URLParam(r, "device_name"), auth.ID, request.ActivationSecret)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	case errors.Is(err, services.ErrActivationSecretInvalid):
+		return NewHandlerError(err, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, services.ErrDeviceDoesNotBelongToAccount):
+		return NewHandlerError(err, "device does not belong to account", http.StatusForbidden)
+	case helpers.IsMySQLRecordNotFoundError(err):
+		return NewHandlerError(err, "device not found", http.StatusNotFound)
+	default:
+		return NewHandlerError(err, "internal server error", http.StatusInternalServerError)
+	}
 }
 
 // POST /device/info (device token): {"info_url": "..."}, the information page of the campaign of the device's

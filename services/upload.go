@@ -2,13 +2,17 @@ package services
 
 import (
 	"errors"
+	"time"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/internal/helpers"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/device"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/measurement"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/upload"
+	"github.com/sirupsen/logrus"
 )
+
+const uploadDevice = upload.Device // the local variable upload hides the package in Create
 
 var (
 	ErrEmptyUpload = errors.New("no measurements in upload")
@@ -61,8 +65,19 @@ func (s *UploadService) Create(instanceID uint, instanceType upload.InstanceType
 	upload := upload.MakeUpload(instanceID, instanceType, deviceTime, measurements)
 
 	upload, err := s.repository.Create(upload)
+	if err != nil {
+		return upload, err
+	}
 
-	return upload, err
+	// The device has its token: from now on the secret it activated with is of no use to anyone else. The
+	// measurements are stored, so a failure here must not make the device send them again; the next upload retries.
+	if instanceType == uploadDevice {
+		if err := s.deviceRepo.ExpireUsedSecret(instanceID, needforheat.Time(time.Now())); err != nil {
+			logrus.WithError(err).Error("could not expire the activation secret of a device")
+		}
+	}
+
+	return upload, nil
 }
 
 func (s *UploadService) GetLatestUploadTimeForDeviceWithID(id uint) (*needforheat.Time, bool, error) {
