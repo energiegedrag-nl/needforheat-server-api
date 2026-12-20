@@ -50,37 +50,48 @@ func (h *AccountHandler) Create(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// Handle API endpoint for activating an account.
-// This endpoint should be protected with an account activation token.
+// Handle API endpoint for activating an account, with an invitation (a short code or a JWT) as bearer token.
 func (h *AccountHandler) Activate(w http.ResponseWriter, r *http.Request) error {
-	var err error
-
-	auth, ok := r.Context().Value(AuthorizationCtxKey).(*authorization.Authorization)
-	if !ok {
-		err = errors.New("failed to get authorization context value")
-		return NewHandlerError(err, "unauthorized", http.StatusUnauthorized).WithMessage("failed when getting authentication context value")
-	}
-
-	if !auth.IsKind(authorization.AccountActivationToken) {
-		err = errors.New("wrong token kind was used")
-		return NewHandlerError(err, "wrong token kind", http.StatusForbidden).WithMessage("wrong token kind was used")
-	}
-
-	a, err := h.accountService.Activate(auth.ID)
+	token, err := bearerToken(r)
 	if err != nil {
-		if errors.Is(err, account.ErrAccountAlreadyActivated) {
-			return NewHandlerError(err, "account already activated", http.StatusBadRequest)
-		}
-
-		return NewHandlerError(err, "account activation failed", http.StatusBadRequest)
+		return err
 	}
 
-	err = json.NewEncoder(w).Encode(a)
+	a, err := h.accountService.Activate(token)
 	if err != nil {
-		return NewHandlerError(err, "internal server error", http.StatusInternalServerError).WithLevel(logrus.ErrorLevel)
+		return invitationError(err)
 	}
 
-	return nil
+	return writeJSON(w, a)
+}
+
+// GET /account/invitation, with an invitation (a short code or a JWT) as bearer token: which account it is for and
+// whether it can still be used. The app asks this before it activates, because a code itself does not show it.
+func (h *AccountHandler) Invitation(w http.ResponseWriter, r *http.Request) error {
+	token, err := bearerToken(r)
+	if err != nil {
+		return err
+	}
+
+	info, err := h.accountService.Invitation(token)
+	if err != nil {
+		return invitationError(err)
+	}
+
+	return writeJSON(w, info)
+}
+
+func invitationError(err error) error {
+	switch {
+	case errors.Is(err, account.ErrInvitationUnknown):
+		return NewHandlerError(err, "unauthorized", http.StatusUnauthorized)
+	case errors.Is(err, account.ErrAccountAlreadyActivated):
+		return NewHandlerError(err, "account already activated", http.StatusBadRequest)
+	case errors.Is(err, account.ErrInvitationExpired):
+		return NewHandlerError(err, "invitation expired", http.StatusBadRequest)
+	default:
+		return notFoundOr500(err)
+	}
 }
 
 // Handle API endpoint for getting account information.

@@ -34,6 +34,33 @@ jobs:
           go-version-file: go.mod
           go-package: ./...
 
+  mariadb:
+    name: Invitations on MariaDB
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:latest
+        env:
+          MARIADB_DATABASE: needforheat
+          MARIADB_ROOT_PASSWORD: needforheat
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # Migration and row locks as on a server; the other tests use SQLite.
+      - name: Test
+        run: go test ./handlers -run Invit -v
+        env:
+          NFH_TEST_DSN: root:needforheat@tcp(127.0.0.1:3306)/needforheat
+
   docker:
     name: Docker build (no push)
     runs-on: ubuntu-latest

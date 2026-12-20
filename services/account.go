@@ -37,6 +37,9 @@ type AccountService struct {
 
 	// Regular expression used for pattern matching in a provisioning_url_template.
 	activationTokenRegex *regexp.Regexp
+
+	// Put a short code in new invitations instead of a JWT.
+	invitationCodes bool
 }
 
 // Create a new AccountService
@@ -64,6 +67,11 @@ func NewAccountService(
 	}
 }
 
+// UseInvitationCodes puts a short code in new invitations instead of a JWT. Both kinds are always accepted.
+func (s *AccountService) UseInvitationCodes(use bool) {
+	s.invitationCodes = use
+}
+
 // Create a new account.
 func (s *AccountService) Create(campaign campaign.Campaign) (account.Account, error) {
 	campaign, err := s.campaignService.Find(campaign)
@@ -78,24 +86,46 @@ func (s *AccountService) Create(campaign campaign.Campaign) (account.Account, er
 		return account.Account{}, err
 	}
 
-	a.InvitationToken, err = s.authService.CreateToken(authorization.AccountActivationToken, a.ID, time.Time{})
+	return s.invite(a, campaign, s.invitationCodes, account.FirstInvitationValidity)
+}
+
+// invite adds a new invitation to the account: with a short code, or with a JWT.
+func (s *AccountService) invite(a account.Account, c campaign.Campaign, withCode bool, validity time.Duration) (account.Account, error) {
+	var err error
+	if withCode {
+		a.InvitationToken, err = account.NewInvitationCode()
+		if err != nil {
+			return account.Account{}, err
+		}
+		err = s.repository.CreateInvitation(account.Invitation{
+			AccountID: a.ID,
+			CodeHash:  account.HashInvitationCode(a.InvitationToken),
+			ExpiresAt: time.Now().Add(validity),
+		})
+	} else {
+		a.InvitationToken, err = s.authService.CreateToken(authorization.AccountActivationToken, a.ID, time.Now().UTC().Add(validity))
+	}
 	if err != nil {
 		return account.Account{}, err
 	}
 
-	a.InvitationURL = s.activationTokenRegex.ReplaceAllString(campaign.App.ProvisioningURLTemplate, url.PathEscape(a.InvitationToken))
-
+	a.InvitationURL = s.activationTokenRegex.ReplaceAllString(c.App.ProvisioningURLTemplate, url.PathEscape(a.InvitationToken))
 	return a, nil
 }
 
-// NewInvitation issues a new activation link for an account that has not been activated yet, for example when a
-// participant lost the first one. Earlier links stay valid: activation tokens do not expire yet (TODO tokens).
-func (s *AccountService) NewInvitation(id uint) (account.Account, error) {
+// NewInvitation issues a new invitation, for example when a participant lost the first one. Earlier invitations that
+// were not used stay valid.
+//
+// An account that is active already needs reinvite (a new phone, or the app installed again). The phone in use then
+// keeps its access until the new invitation is used, or loses it at once with revokeNow (phone lost or stolen). The
+// account keeps its measurements and its devices, which go on uploading with their own tokens.
+func (s *AccountService) NewInvitation(id uint, reinvite, revokeNow bool) (account.Account, error) {
 	a, err := s.repository.Find(account.Account{ID: id})
 	if err != nil {
 		return account.Account{}, err
 	}
-	if a.ActivatedAt != nil {
+	active := a.ActivatedAt != nil
+	if active && !reinvite {
 		return account.Account{}, account.ErrAccountAlreadyActivated
 	}
 
@@ -104,27 +134,74 @@ func (s *AccountService) NewInvitation(id uint) (account.Account, error) {
 		return account.Account{}, err
 	}
 
-	a.InvitationToken, err = s.authService.CreateToken(authorization.AccountActivationToken, a.ID, time.Time{})
+	if !active {
+		return s.invite(a, c, s.invitationCodes, account.FirstInvitationValidity)
+	}
+	// Always with a code: a JWT cannot activate an account a second time.
+	a, err = s.invite(a, c, true, account.ReinvitationValidity)
+	if err == nil && revokeNow {
+		err = s.repository.RevokeAccountTokens(id, time.Now())
+	}
 	if err != nil {
 		return account.Account{}, err
 	}
-	a.InvitationURL = s.activationTokenRegex.ReplaceAllString(c.App.ProvisioningURLTemplate, url.PathEscape(a.InvitationToken))
 	return a, nil
 }
 
-// Activate an account.
-func (s *AccountService) Activate(id uint) (account.Account, error) {
-	a, err := s.repository.Find(account.Account{ID: id})
+// Invitation tells which account an invitation (a code or a JWT) is for and whether it can still be used. An
+// invitation that is not valid gives [account.ErrInvitationUnknown].
+func (s *AccountService) Invitation(token string) (account.InvitationInfo, error) {
+	info, _, err := s.findInvitation(token)
+	return info, err
+}
+
+// findInvitation also returns the hash of the code, empty for a JWT.
+func (s *AccountService) findInvitation(token string) (account.InvitationInfo, string, error) {
+	if code, ok := account.ParseInvitationCode(token); ok {
+		invitation, err := s.repository.FindInvitation(account.HashInvitationCode(code))
+		if err != nil {
+			return account.InvitationInfo{}, "", err
+		}
+		info := account.InvitationInfo{AccountID: invitation.AccountID, State: invitation.State(time.Now())}
+		return info, invitation.CodeHash, nil
+	}
+
+	auth, err := s.authService.ParseTokenToAuthorization(token)
+	if err != nil || !auth.IsKind(authorization.AccountActivationToken) {
+		return account.InvitationInfo{}, "", account.ErrInvitationUnknown
+	}
+	a, err := s.repository.Find(account.Account{ID: auth.ID})
+	if err != nil {
+		return account.InvitationInfo{}, "", err
+	}
+	info := account.InvitationInfo{AccountID: a.ID, State: account.InvitationOpen}
+	if a.ActivatedAt != nil {
+		info.State = account.InvitationUsed
+	}
+	return info, "", nil
+}
+
+// Activate an account with an invitation (a code or a JWT).
+func (s *AccountService) Activate(token string) (account.Account, error) {
+	info, codeHash, err := s.findInvitation(token)
 	if err != nil {
 		return account.Account{}, err
 	}
-
-	err = a.Activate()
-	if err != nil {
-		return a, err
+	switch info.State {
+	case account.InvitationUsed:
+		return account.Account{}, account.ErrAccountAlreadyActivated
+	case account.InvitationExpired:
+		return account.Account{}, account.ErrInvitationExpired
 	}
 
-	a, err = s.repository.Update(a)
+	// Find first: an account that does not exist (any more) must not use up the invitation.
+	if _, err = s.repository.Find(account.Account{ID: info.AccountID}); err != nil {
+		return account.Account{}, err
+	}
+	if err = s.repository.Activate(info.AccountID, codeHash, time.Now()); err != nil {
+		return account.Account{}, err
+	}
+	a, err := s.repository.Find(account.Account{ID: info.AccountID})
 	if err != nil {
 		return account.Account{}, err
 	}
@@ -133,7 +210,6 @@ func (s *AccountService) Activate(id uint) (account.Account, error) {
 	if err != nil {
 		return account.Account{}, err
 	}
-
 	return a, nil
 }
 

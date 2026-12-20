@@ -1,6 +1,6 @@
 # Design: short invitation codes and inviting a participant again
 
-Status: proposal, nothing built yet.
+Status: the server part is built; the app, the Cockpit and the local vault follow.
 
 ## Why
 
@@ -57,7 +57,8 @@ in the Cockpit itself does not reach the vault.
 - `GET /account/invitation` (code or JWT as bearer): `account_id` and state `open`, `used` or `expired`. The app needs it
   because, unlike a JWT, a code does not show which account it is for.
 - `POST /admin/accounts/{account_id}/invitation` accepts `{"reinvite": true, "revoke_now": false}`. Without `reinvite` an
-  activated account still gives 409, so an older Cockpit behaves as before.
+  activated account still gives 409, so an older Cockpit behaves as before. Inviting again always uses a code, also while
+  codes are switched off: a JWT cannot activate an account twice.
 - Both database changes are additions and are made at startup.
 
 ## App
