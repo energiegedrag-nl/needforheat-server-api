@@ -100,6 +100,11 @@ func (s *DeviceService) Activate(name, activationSecret string) (device.Device, 
 		return device.Device{}, err
 	}
 
+	d.HomeKey, err = s.authService.HomeKey(d.AccountID)
+	if err != nil {
+		return device.Device{}, err
+	}
+
 	// Firmware reads device_type.info_url from this reply (generic firmware v3: the "Info" QR code on the screen).
 	d.DeviceType.InfoURL = s.InfoURL(d.AccountID)
 

@@ -16,6 +16,7 @@ import (
 type UploadHandler struct {
 	service  *services.UploadService
 	location *time.Location
+	homeKey  func(accountID uint) (string, error)
 }
 
 // uploadResponse is the stored upload plus what devices show on their screen: the local time offset and the room.
@@ -24,13 +25,17 @@ type uploadResponse struct {
 	displaytime.Offset
 	// RoomName is the room of the device, for its screen; empty: none. Absent for other uploads.
 	RoomName *string `json:"room_name,omitempty"`
+	// HomeKey is the secret the devices of this account share (AuthorizationService.HomeKey). Absent for other uploads.
+	HomeKey string `json:"home_key,omitempty"`
 }
 
-// Create a new UploadHandler. location is the time zone whose offset is returned with each upload.
-func NewUploadHandler(service *services.UploadService, location *time.Location) *UploadHandler {
+// Create a new UploadHandler. location is the time zone whose offset is returned with each upload;
+// homeKey gives the secret of the devices of an account.
+func NewUploadHandler(service *services.UploadService, location *time.Location, homeKey func(accountID uint) (string, error)) *UploadHandler {
 	return &UploadHandler{
 		service:  service,
 		location: location,
+		homeKey:  homeKey,
 	}
 }
 
@@ -77,9 +82,12 @@ func (h *UploadHandler) Create(w http.ResponseWriter, r *http.Request) error {
 
 	response := uploadResponse{Upload: upload, Offset: displaytime.At(h.location, time.Now())}
 	if auth.IsKind(authorization.DeviceToken) {
-		// Only for the screen: the upload is stored, so it does not fail on this.
-		if room, err := h.service.RoomNameOfDevice(auth.ID); err == nil {
+		// The upload is stored, so it does not fail on these.
+		if room, accountID, err := h.service.RoomAndAccountOfDevice(auth.ID); err == nil {
 			response.RoomName = &room
+			if key, err := h.homeKey(accountID); err == nil {
+				response.HomeKey = key
+			}
 		}
 	}
 

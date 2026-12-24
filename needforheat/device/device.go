@@ -25,8 +25,10 @@ type Device struct {
 	ActivationSecretHash string                `json:"-"`                           // This can be removed if a device uses JWT's too.
 	ActivatedAt          *needforheat.Time     `json:"activated_at"`
 	AuthorizationToken   string                `json:"authorization_token,omitempty"`
-	Uploads              []upload.Upload       `json:"uploads,omitempty"`
-	LatestUpload         *needforheat.Time     `json:"latest_upload,omitempty"`
+	// HomeKey is only set in the answer to the activation by the device itself (AuthorizationService.HomeKey).
+	HomeKey      string            `json:"home_key,omitempty"`
+	Uploads      []upload.Upload   `json:"uploads,omitempty"`
+	LatestUpload *needforheat.Time `json:"latest_upload,omitempty"`
 	// ReleasedAt is set when the researcher released the device for another participant (Cockpit). The row is then
 	// archived under another name; uploads with its token get 410 Gone.
 	ReleasedAt *needforheat.Time `json:"released_at,omitempty"`
