@@ -1,4 +1,4 @@
-.WithMessage("no room in the request")package handlers
+package handlers
 
 import (
 	"encoding/json"
@@ -321,7 +321,7 @@ func (h *DeviceHandler) SetRoom(w http.ResponseWriter, r *http.Request) error {
 		Room *string `json:"room"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Room == nil {
-		return NewHandlerError(err, "bad request", http.StatusBadRequest)
+		return NewHandlerError(err, "bad request", http.StatusBadRequest).WithMessage("no room in the request")
 	}
 
 	d, err := h.service.SetRoom(chi.URLParam(r, "device_name"), auth.ID, *request.Room)
