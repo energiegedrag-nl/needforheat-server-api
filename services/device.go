@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/energiegedrag-nl/needforheat-server-api/needforheat"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/authorization"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/campaign"
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/device"
@@ -115,14 +116,14 @@ func (s *DeviceService) InfoURL(accountID uint) string {
 	return campaign.InfoPage(a.Campaign.InfoURL)
 }
 
-// InfoURLForDevice is InfoURL for the device with this ID: POST /device/info, with which a device that was activated
+// InfoForDevice is InfoURL and the room for the device with this ID: POST /device/info, with which a device that was activated
 // earlier (or whose campaign got another page) fetches the address again at start-up.
-func (s *DeviceService) InfoURLForDevice(id uint) (string, error) {
-	accountID, err := s.GetAccountByDeviceID(id)
+func (s *DeviceService) InfoForDevice(id uint) (infoURL, room string, err error) {
+	d, err := s.repository.Find(device.Device{ID: id})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return s.InfoURL(accountID), nil
+	return s.InfoURL(d.AccountID), d.Room, nil
 }
 
 func (s *DeviceService) AddUpload(id uint, upload upload.Upload) (device.Device, error) {
@@ -180,4 +181,23 @@ func (s *DeviceService) GetAllByAccount(accountId uint) ([]device.Device, error)
 	}
 
 	return parsedDevices, nil
+}
+
+// SetRoom stores where the participant put a device: a room of device.RoomName, or "" for no room.
+func (s *DeviceService) SetRoom(name string, accountID uint, room string) (device.Device, error) {
+	if _, ok := device.RoomName(room); room != "" && !ok {
+		return device.Device{}, device.ErrUnknownRoom
+	}
+	d, err := s.repository.Find(device.Device{Name: name})
+	if err != nil {
+		return device.Device{}, err
+	}
+	if d.AccountID != accountID {
+		return device.Device{}, ErrDeviceDoesNotBelongToAccount
+	}
+	if err := s.repository.SetRoom(d.ID, room, needforheat.Time(time.Now())); err != nil {
+		return device.Device{}, err
+	}
+	d.Room = room
+	return d, nil
 }

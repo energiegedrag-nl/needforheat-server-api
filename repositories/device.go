@@ -30,6 +30,7 @@ type DeviceModel struct {
 	ActivationSecretHash string
 	ActivatedAt          *needforheat.Time
 	ReleasedAt           *needforheat.Time
+	Room                 string `gorm:"size:32"` // only written by SetRoom
 	Uploads              []UploadModel `gorm:"polymorphic:Instance;"`
 }
 
@@ -38,7 +39,21 @@ func (DeviceModel) TableName() string {
 	return "device"
 }
 
-// Create a DeviceModel from a [device.Device].
+// Every room a device has been in, so that measurements can be linked to the room in which they were taken.
+type DeviceRoomModel struct {
+	ID            uint             `gorm:"primaryKey"`
+	DeviceModelID uint             `gorm:"column:device_id;index;not null"`
+	Room          string           `gorm:"size:32"` // "": no room any more
+	Since         needforheat.Time `gorm:"not null"`
+}
+
+// Set the name of the table in the database.
+func (DeviceRoomModel) TableName() string {
+	return "device_room"
+}
+
+// Create a DeviceModel from a [device.Device]. Without its room: that is stored by SetRoom, and an update
+// for another reason must not put back an earlier one.
 func MakeDeviceModel(device device.Device) DeviceModel {
 	var uploadModels []UploadModel
 
@@ -75,6 +90,7 @@ func (m *DeviceModel) fromModel() device.Device {
 		ActivationSecretHash: m.ActivationSecretHash,
 		ActivatedAt:          m.ActivatedAt,
 		ReleasedAt:           m.ReleasedAt,
+		Room:                 m.Room,
 		Uploads:              uploads,
 	}
 }
@@ -218,4 +234,21 @@ func (r *DeviceRepository) IsReleased(id uint) (bool, error) {
 	var count int64
 	err := r.db.Model(&DeviceModel{}).Where("id = ? AND released_at IS NOT NULL", id).Count(&count).Error
 	return count > 0, err
+}
+
+// SetRoom stores the room of a device and adds it to the history; nothing when it is in that room already.
+func (r *DeviceRepository) SetRoom(id uint, room string, since needforheat.Time) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		var model DeviceModel
+		if err := tx.Select("id", "room").First(&model, id).Error; err != nil {
+			return err
+		}
+		if model.Room == room {
+			return nil
+		}
+		if err := tx.Model(&DeviceModel{}).Where("id = ?", id).Update("room", room).Error; err != nil {
+			return err
+		}
+		return tx.Create(&DeviceRoomModel{DeviceModelID: id, Room: room, Since: since}).Error
+	})
 }

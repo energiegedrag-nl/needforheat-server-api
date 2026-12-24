@@ -30,6 +30,8 @@ type Device struct {
 	// ReleasedAt is set when the researcher released the device for another participant (Cockpit). The row is then
 	// archived under another name; uploads with its token get 410 Gone.
 	ReleasedAt *needforheat.Time `json:"released_at,omitempty"`
+	// Room is where the device is (see RoomName), chosen by the participant in the app; empty: not chosen.
+	Room string `json:"room,omitempty"`
 }
 
 // Create a new Device.
