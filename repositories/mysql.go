@@ -58,6 +58,7 @@ func NewDatabaseConnectionAndMigrate(ctx context.Context, dsn string) (db *gorm.
 				&UploadModel{},
 				&DeviceTypeModel{},
 				&DeviceModel{},
+				&DeviceRoomModel{},
 				&MeasurementModel{},
 				&DataSourceListItems{},
 				&EnergyQueryTypeModel{},

@@ -109,7 +109,8 @@ func (h *DeviceHandler) Activate(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// POST /device/info (device token): {"info_url": "..."}, the information page of the campaign of the device's
+// POST /device/info (device token): {"info_url": "...", "room_name": "Slaapkamer 2"}: the room for its screen ("" when
+// none was chosen), and the information page of the campaign of the device's
 // account, or "" without one. The device asks at start-up and shows it as its "Info" QR code. POST, because the
 // firmware has a POST helper only; the body is ignored.
 func (h *DeviceHandler) Info(w http.ResponseWriter, r *http.Request) error {
@@ -118,15 +119,17 @@ func (h *DeviceHandler) Info(w http.ResponseWriter, r *http.Request) error {
 		return NewHandlerError(nil, "wrong token kind", http.StatusForbidden).WithMessage("device token required")
 	}
 
-	infoURL, err := h.service.InfoURLForDevice(auth.ID)
+	infoURL, room, err := h.service.InfoForDevice(auth.ID)
 	if err != nil {
 		return NewHandlerError(err, "device not found", http.StatusNotFound)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	roomName, _ := device.RoomName(room)
 	return json.NewEncoder(w).Encode(struct {
-		InfoURL string `json:"info_url"`
-	}{infoURL})
+		InfoURL  string `json:"info_url"`
+		RoomName string `json:"room_name"`
+	}{infoURL, roomName})
 }
 
 // Handle API endpoint for getting device information.
@@ -304,4 +307,36 @@ func (h *DeviceHandler) GetDevicesByAccount(w http.ResponseWriter, r *http.Reque
 	}
 	err = json.NewEncoder(w).Encode(devices)
 	return err
+}
+
+// PUT /device/{device_name}/room (account token), {"room": "bedroom"}: where the participant put the device. The rooms are
+// those of device.RoomName, a second one with a number (bedroom_2); "" for no room.
+func (h *DeviceHandler) SetRoom(w http.ResponseWriter, r *http.Request) error {
+	auth, ok := r.Context().Value(AuthorizationCtxKey).(*authorization.Authorization)
+	if !ok || !auth.IsKind(authorization.AccountToken) {
+		return NewHandlerError(nil, "wrong token kind", http.StatusForbidden).WithMessage("account token required")
+	}
+
+	var request struct {
+		Room *string `json:"room"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Room == nil {
+		return NewHandlerError(err, "bad request", http.StatusBadRequest).WithMessage("no room in the request")
+	}
+
+	d, err := h.service.SetRoom(chi.URLParam(r, "device_name"), auth.ID, *request.Room)
+	switch {
+	case errors.Is(err, device.ErrUnknownRoom):
+		return NewHandlerError(err, "unknown room", http.StatusBadRequest)
+	case errors.Is(err, services.ErrDeviceDoesNotBelongToAccount):
+		return NewHandlerError(err, "device does not belong to account", http.StatusForbidden)
+	case helpers.IsMySQLRecordNotFoundError(err):
+		return NewHandlerError(err, "device not found", http.StatusNotFound)
+	case err != nil:
+		return NewHandlerError(err, "internal server error", http.StatusInternalServerError).WithLevel(logrus.ErrorLevel)
+	}
+
+	d.Uploads = nil
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(&d)
 }

@@ -18,4 +18,6 @@ type DeviceRepository interface {
 	Delete(Device) error
 	GetAllByAccount(accountID uint) ([]Device, error)
 	IsReleased(id uint) (bool, error)
+	// SetRoom stores the room of a device, and since when: "" when it has no room any more.
+	SetRoom(id uint, room string, since needforheat.Time) error
 }

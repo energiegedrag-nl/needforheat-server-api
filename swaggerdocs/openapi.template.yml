@@ -485,6 +485,51 @@ paths:
         "500":
           $ref: "#/components/responses/500InternalServerError"
 
+  /device/{name}/room:
+    put:
+      tags:
+        - Device
+      summary: Set the room of a device
+      description: "Rooms: living_room, kitchen, bedroom, study, kids_room, dining_room, bathroom, hallway, landing, attic, utility_room, garage, other; a second one of the same kind with a number, e.g. bedroom_2. Empty: no room. The server keeps when a device was in which room."
+      operationId: setDeviceRoom
+      security:
+        - AccountAuthorizationToken: []
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+          example: FCA2-AC4BC3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [room]
+              properties:
+                room:
+                  type: string
+                  example: bedroom
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceInfo"
+        "400":
+          $ref: "#/components/responses/400BadRequest"
+        "401":
+          $ref: "#/components/responses/401Unauthorized"
+        "403":
+          $ref: "#/components/responses/403Forbidden"
+        "404":
+          $ref: "#/components/responses/404NotFound"
+        "500":
+          $ref: "#/components/responses/500InternalServerError"
+
   /device/{name}/measurements:
     get:
       tags:
@@ -1201,6 +1246,10 @@ components:
           type: integer
           nullable: true
           example: 1714742241
+        room:
+          type: string
+          description: Where the device is, as chosen by the participant; absent when not chosen. A second room of the same kind has a number (`bedroom_2`).
+          example: bedroom
 
     EnergyQueryInfo:
       type: object
@@ -1307,6 +1356,10 @@ components:
               type: integer
               description: Offset after next_offset_change; absent if the zone has no changes.
               example: 7200
+            room_name:
+              type: string
+              description: The room of the device in Dutch, for its screen; empty when it has none. Only for uploads by a device.
+              example: Slaapkamer 2
     Upload:
       type: object
       properties:
