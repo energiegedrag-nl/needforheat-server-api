@@ -1356,6 +1356,10 @@ components:
               type: integer
               description: Offset after next_offset_change; absent if the zone has no changes.
               example: 7200
+            room_name:
+              type: string
+              description: The room of the device in Dutch, for its screen; empty when it has none. Only for uploads by a device.
+              example: Slaapkamer 2
     Upload:
       type: object
       properties:

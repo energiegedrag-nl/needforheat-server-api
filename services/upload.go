@@ -87,3 +87,13 @@ func (s *UploadService) getCloudFeedAuthCreationTimeForDeviceWithID(id uint) (*n
 	}
 	return creationTime, nil
 }
+
+// RoomNameOfDevice is the room of a device in Dutch, for its screen; empty when it has none.
+func (s *UploadService) RoomNameOfDevice(id uint) (string, error) {
+	d, err := s.deviceRepo.Find(device.Device{ID: id})
+	if err != nil {
+		return "", err
+	}
+	name, _ := device.RoomName(d.Room)
+	return name, nil
+}

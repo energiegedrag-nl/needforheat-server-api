@@ -18,10 +18,12 @@ type UploadHandler struct {
 	location *time.Location
 }
 
-// uploadResponse is the stored upload plus the local time offset, which devices use for the time on their screen.
+// uploadResponse is the stored upload plus what devices show on their screen: the local time offset and the room.
 type uploadResponse struct {
 	upload.Upload
 	displaytime.Offset
+	// RoomName is the room of the device, for its screen; empty: none. Absent for other uploads.
+	RoomName *string `json:"room_name,omitempty"`
 }
 
 // Create a new UploadHandler. location is the time zone whose offset is returned with each upload.
@@ -73,7 +75,15 @@ func (h *UploadHandler) Create(w http.ResponseWriter, r *http.Request) error {
 	// We don't need to return all measurements in the upload response.
 	upload.Measurements = nil
 
-	err = json.NewEncoder(w).Encode(&uploadResponse{Upload: upload, Offset: displaytime.At(h.location, time.Now())})
+	response := uploadResponse{Upload: upload, Offset: displaytime.At(h.location, time.Now())}
+	if auth.IsKind(authorization.DeviceToken) {
+		// Only for the screen: the upload is stored, so it does not fail on this.
+		if room, err := h.service.RoomNameOfDevice(auth.ID); err == nil {
+			response.RoomName = &room
+		}
+	}
+
+	err = json.NewEncoder(w).Encode(&response)
 	if err != nil {
 		return NewHandlerError(err, "internal server error", http.StatusInternalServerError).WithLevel(logrus.ErrorLevel)
 	}

@@ -91,6 +91,10 @@ func TestDeviceRoom(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(reply, `"room_name":"Slaapkamer 2"`) {
 		t.Fatalf("info: %d %s", code, reply)
 	}
+	uploads := services.NewUploadService(nil, repository, nil)
+	if room, err := uploads.RoomNameOfDevice(ids[1]); err != nil || room != "Slaapkamer 2" {
+		t.Fatalf("room for an upload: %q %v", room, err)
+	}
 	put("776B-000002", account.ID, `{"room":""}`, http.StatusOK)
 	if _, reply = call("POST", "/device/info", authorization.DeviceToken, ids[1], `{}`); !strings.Contains(reply, `"room_name":""`) {
 		t.Fatalf("info without a room: %s", reply)
