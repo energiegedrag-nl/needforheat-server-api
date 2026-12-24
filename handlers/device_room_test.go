@@ -92,8 +92,8 @@ func TestDeviceRoom(t *testing.T) {
 		t.Fatalf("info: %d %s", code, reply)
 	}
 	uploads := services.NewUploadService(nil, repository, nil)
-	if room, err := uploads.RoomNameOfDevice(ids[1]); err != nil || room != "Slaapkamer 2" {
-		t.Fatalf("room for an upload: %q %v", room, err)
+	if room, owner, err := uploads.RoomAndAccountOfDevice(ids[1]); err != nil || room != "Slaapkamer 2" || owner != account.ID {
+		t.Fatalf("room for an upload: %q %d %v", room, owner, err)
 	}
 	put("776B-000002", account.ID, `{"room":""}`, http.StatusOK)
 	if _, reply = call("POST", "/device/info", authorization.DeviceToken, ids[1], `{}`); !strings.Contains(reply, `"room_name":""`) {

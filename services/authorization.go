@@ -4,12 +4,16 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat/authorization"
@@ -105,6 +109,21 @@ func generateKeyFile(path string) error {
 	}
 
 	return nil
+}
+
+// HomeKey is the secret the devices of one account share (64 hex digits), derived from the server's key, so nothing is
+// stored. With it they encrypt the list of registered smartphones they send to each other over their own radio: the
+// server knows the key, but never gets that list. Only for the devices themselves: never in an answer to an app.
+func (s *AuthorizationService) HomeKey(accountID uint) (string, error) {
+	secret, err := s.key.Bytes()
+	if err != nil {
+		return "", err
+	}
+	key, err := hkdf.Key(sha256.New, secret, nil, "nfh home key v1 account "+strconv.FormatUint(uint64(accountID), 10), 32)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(key), nil
 }
 
 func (s *AuthorizationService) CreateToken(kind authorization.AuthKind, id uint, expiry time.Time) (string, error) {

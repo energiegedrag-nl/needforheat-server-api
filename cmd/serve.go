@@ -122,7 +122,7 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	cloudFeedTypeHandler := handlers.NewCloudFeedTypeHandler(cloudFeedTypeService)
 	cloudFeedHandler := handlers.NewCloudFeedHandler(cloudFeedService)
 	campaignHandler := handlers.NewCampaignHandler(campaignService)
-	uploadHandler := handlers.NewUploadHandler(uploadService, config.Location)
+	uploadHandler := handlers.NewUploadHandler(uploadService, config.Location, authService.HomeKey)
 	accountHandler := handlers.NewAccountHandler(accountService)
 	deviceTypeHandler := handlers.NewDeviceTypeHandler(deviceTypeService)
 	deviceHandler := handlers.NewDeviceHandler(deviceService)

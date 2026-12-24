@@ -1221,6 +1221,10 @@ components:
           type: string
           readOnly: true
           example: eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJUd29tZXNBUEl2MiIsInN1YiI6IjEiLCJleHAiOjE3MTUyNjE2NDQsIm5iZiI6MTY4MzcyNTY0NCwiaWF0IjoxNjgzNzI1NjQ0LCJraW5kIjoiZGV2aWNlVG9rZW4ifQ.fhVwSw6zZNY75O9D19JFu46c9g_yUpToIijQ_vYes_5wVehTuBZvl04zCK4qAcy3MT4GF8AUrodrOQmWwYZ5qg
+        home_key:
+          type: string
+          readOnly: true
+          description: See home_key in UploadResponse.
         latest_upload:
           type: integer
           nullable: true
@@ -1360,6 +1364,11 @@ components:
               type: string
               description: The room of the device in Dutch, for its screen; empty when it has none. Only for uploads by a device.
               example: Slaapkamer 2
+            home_key:
+              type: string
+              description: >-
+                Secret (64 hex digits) that all devices of this account share, to encrypt what they send to each other
+                without the server, such as the list of registered smartphones. Only for uploads by a device.
     Upload:
       type: object
       properties:
