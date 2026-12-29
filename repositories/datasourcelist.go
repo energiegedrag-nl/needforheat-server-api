@@ -73,18 +73,9 @@ func (m *DataSourceListModel) fromModel(db *gorm.DB) datasourcelist.DataSourceLi
 			continue // Skip this item and proceed with the next one
 		}
 
-		var dataSourceListItem DataSourceListItems
-		if err := db.
-			Where("data_source_list_model_id = ? AND data_source_type_model_id = ?", m.Model.ID, item.DataSourceTypeModelID).
-			First(&dataSourceListItem).
-			Error; err != nil {
-			fmt.Printf("Error fetching DataSourceListItems for item %d: %s\n", item.ID, err)
-			continue // Skip this item and proceed with the next one
-		}
-
 		// Convert DataSourceTypeModel to DataSourceType and append to the list
 		dataSourceTypeModel := dataSourceType.fromModel(db)
-		dataSourceTypeModel.Order = dataSourceListItem.Order
+		dataSourceTypeModel.Order = item.Order // of this item: a type can be in the list more than once
 		dataSourceListItems = append(dataSourceListItems, dataSourceTypeModel)
 	}
 
@@ -122,7 +113,7 @@ func (r *DataSourceListRepository) Create(dataSourceList datasourcelist.DataSour
 	dataSourceListModel = MakeDataSourceListModel(datasourcelist.DataSourceList{ID: dataSourceListModel.ID, Name: dataSourceListModel.Name, Items: dataSourceList.Items})
 
 	// Create DataSourceListItems (relationship between DataSourceListModel and DataSourceTypeModel)
-	for _, item := range dataSourceList.Items {
+	for i, item := range dataSourceList.Items {
 		orderNumber, _ := findMaxKey(orderMap)
 
 		if item.Order == 0 {
@@ -133,6 +124,7 @@ func (r *DataSourceListRepository) Create(dataSourceList datasourcelist.DataSour
 			orderNumber = item.Order
 		}
 
+		dataSourceListModel.Items[i].Order = orderNumber // for the reply
 		dataSourceListItems := DataSourceListItems{
 			DataSourceListModelID: dataSourceListModel.ID,
 			DataSourceTypeModelID: item.ID,

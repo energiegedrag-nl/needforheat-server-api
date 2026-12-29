@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"sort"
 	"time"
 
 	"github.com/energiegedrag-nl/needforheat-server-api/needforheat"
@@ -182,6 +183,30 @@ func (r *CockpitRepository) latestUpload(kind upload.InstanceType, id uint) (*ti
 	return &t, nil
 }
 
+type deviceUpload struct {
+	device DeviceModel
+	latest *time.Time
+}
+
+// devicesToShow picks n of a participant's devices of one type, given in order of ID. There may be more than the
+// campaign asks for (a replacement): those with the newest uploads are shown, or else the newest devices. The result is
+// in order of ID, so that a device keeps its column.
+func devicesToShow(devices []deviceUpload, n int) []deviceUpload {
+	sort.SliceStable(devices, func(i, j int) bool {
+		a, b := devices[i], devices[j]
+		if a.latest == nil || b.latest == nil {
+			if a.latest == nil && b.latest == nil {
+				return a.device.ID > b.device.ID
+			}
+			return a.latest != nil
+		}
+		return a.latest.After(*b.latest)
+	})
+	devices = devices[:min(n, len(devices))]
+	sort.Slice(devices, func(i, j int) bool { return devices[i].device.ID < devices[j].device.ID })
+	return devices
+}
+
 // CampaignStatus gives, per participant and per data source of the campaign, the latest upload and its state.
 func (r *CockpitRepository) CampaignStatus(campaignID uint, now time.Time) (cockpit.CampaignStatus, error) {
 	var out cockpit.CampaignStatus
@@ -225,12 +250,14 @@ func (r *CockpitRepository) CampaignStatus(campaignID uint, now time.Time) (cock
 		return out, err
 	}
 	thresholds := make([]time.Duration, len(rows))
+	inList := map[uint]int{} // how many times each device type is in the list
 	out.Sources = []cockpit.Source{}
 	for i, s := range rows {
 		name := ""
 		switch s.TypeInstanceType {
 		case "device_type":
 			name = deviceTypes[s.TypeInstanceID]
+			inList[s.TypeInstanceID]++
 		case "energy_query_type":
 			name = queryTypes[s.TypeInstanceID]
 		case "cloud_feed_type":
@@ -269,25 +296,30 @@ func (r *CockpitRepository) CampaignStatus(campaignID uint, now time.Time) (cock
 	out.Accounts = []cockpit.AccountStatus{}
 	for _, a := range accounts {
 		status := cockpit.AccountStatus{ID: a.ID, ActivatedAt: cockpit.Unix(timePtr(a.ActivatedAt)), Sources: []cockpit.SourceStatus{}}
+		perType := map[uint][]deviceUpload{} // this participant's devices still to show, per device type
 		for i, s := range rows {
 			st := cockpit.SourceStatus{SourceID: s.DataSourceTypeID}
 			var activated, latest *time.Time
 			switch s.TypeInstanceType {
 			case "device_type":
-				// A participant may have more than one device of a type (a replacement): show the one with the
-				// newest upload, or else the newest device.
-				for _, d := range devices {
-					if d.AccountModelID != a.ID || d.DeviceTypeModelID != s.TypeInstanceID {
-						continue
+				if _, done := perType[s.TypeInstanceID]; !done {
+					var own []deviceUpload
+					for _, d := range devices {
+						if d.AccountModelID != a.ID || d.DeviceTypeModelID != s.TypeInstanceID {
+							continue
+						}
+						l, err := r.latestUpload(upload.Device, d.ID)
+						if err != nil {
+							return out, err
+						}
+						own = append(own, deviceUpload{d, l})
 					}
-					l, err := r.latestUpload(upload.Device, d.ID)
-					if err != nil {
-						return out, err
-					}
-					newer := l != nil && (latest == nil || l.After(*latest))
-					if st.Instance == "" || newer || (l == nil && latest == nil) {
-						st.Instance, activated, latest = d.Name, timePtr(d.ActivatedAt), l
-					}
+					perType[s.TypeInstanceID] = devicesToShow(own, inList[s.TypeInstanceID])
+				}
+				if show := perType[s.TypeInstanceID]; len(show) > 0 {
+					d := show[0]
+					perType[s.TypeInstanceID] = show[1:] // the next one is for the next time this type is in the list
+					st.Instance, activated, latest = d.device.Name, timePtr(d.device.ActivatedAt), d.latest
 				}
 			case "energy_query_type":
 				for _, q := range queries {

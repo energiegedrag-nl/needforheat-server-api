@@ -955,7 +955,7 @@ paths:
       tags:
         - DataSource
       summary: Create a new DataSourceList
-      description: Please do not include `id` field in your request body. While the `id` field is included in the documentation for consistency, it should not be included in your request body as it is unnecessary for this operation.
+      description: Please do not include `id` field in your request body. While the `id` field is included in the documentation for consistency, it should not be included in your request body as it is unnecessary for this operation. Give each item the `id` of its data source type. A device type may be in the list more than once: the campaign then asks for that many devices of the type.
       operationId: createDataSourceList
       security:
         - AdminAuthorizationToken: []
