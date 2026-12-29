@@ -20,4 +20,7 @@ type DeviceRepository interface {
 	IsReleased(id uint) (bool, error)
 	// SetRoom stores the room of a device, and since when: "" when it has no room any more.
 	SetRoom(id uint, room string, since needforheat.Time) error
+
+	// SetOwnName stores the own name of a device, and since when: "" when it has none any more.
+	SetOwnName(id uint, name string, since needforheat.Time) error
 }

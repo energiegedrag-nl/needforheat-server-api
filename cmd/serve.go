@@ -167,6 +167,7 @@ func handleServe(cmd *cobra.Command, args []string) error {
 		r.Method("POST", "/info", deviceAuth(deviceHandler.Info))                                        // POST on /device/info.
 		r.Method("GET", "/{device_name}", accountAuth(deviceHandler.GetDeviceByName))                    // GET on /device/{device_name}.
 		r.Method("PUT", "/{device_name}/room", accountAuth(deviceHandler.SetRoom))                       // PUT on /device/{device_name}/room.
+		r.Method("PUT", "/{device_name}/own_name", accountAuth(deviceHandler.SetOwnName))                // PUT on /device/{device_name}/own_name.
 		r.Method("GET", "/all", accountAuth(deviceHandler.GetDevicesByAccount))                          // GET on /device/all.
 		r.Method("GET", "/{device_name}/measurements", accountAuth(deviceHandler.GetDeviceMeasurements)) // GET on /device/{device_name}/measurements.
 		r.Method("GET", "/{device_name}/properties", accountAuth(deviceHandler.GetDeviceProperties))     // GET on /device/{device_name}/properties.
