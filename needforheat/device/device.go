@@ -34,6 +34,8 @@ type Device struct {
 	ReleasedAt *needforheat.Time `json:"released_at,omitempty"`
 	// Room is where the device is (see RoomName), chosen by the participant in the app; empty: not chosen.
 	Room string `json:"room,omitempty"`
+	// OwnName is what the participant calls the device (see CleanOwnName); empty: no own name.
+	OwnName string `json:"own_name,omitempty"`
 }
 
 // Create a new Device.

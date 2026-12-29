@@ -530,6 +530,52 @@ paths:
         "500":
           $ref: "#/components/responses/500InternalServerError"
 
+  /device/{name}/own_name:
+    put:
+      tags:
+        - Device
+      summary: Set the own name of a device
+      description: "What the participant calls the device: free text, at most 20 characters. Empty: no own name. The server keeps which name a device had when, apart from the measurements. It can hold personal data: leave it out of published data."
+      operationId: setDeviceOwnName
+      security:
+        - AccountAuthorizationToken: []
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+          example: FCA2-AC4BC3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [own_name]
+              properties:
+                own_name:
+                  type: string
+                  maxLength: 20
+                  example: Test module
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceInfo"
+        "400":
+          $ref: "#/components/responses/400BadRequest"
+        "401":
+          $ref: "#/components/responses/401Unauthorized"
+        "403":
+          $ref: "#/components/responses/403Forbidden"
+        "404":
+          $ref: "#/components/responses/404NotFound"
+        "500":
+          $ref: "#/components/responses/500InternalServerError"
+
   /device/{name}/measurements:
     get:
       tags:
@@ -1254,6 +1300,10 @@ components:
           type: string
           description: Where the device is, as chosen by the participant; absent when not chosen. A second room of the same kind has a number (`bedroom_2`).
           example: bedroom
+        own_name:
+          type: string
+          description: What the participant calls the device; absent without an own name.
+          example: Test module
 
     EnergyQueryInfo:
       type: object

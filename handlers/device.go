@@ -340,3 +340,35 @@ func (h *DeviceHandler) SetRoom(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Type", "application/json")
 	return json.NewEncoder(w).Encode(&d)
 }
+
+// PUT /device/{device_name}/own_name (account token), {"own_name": "Test module"}: what the participant calls the device, at
+// most device.MaxOwnNameLength characters; "" for no own name.
+func (h *DeviceHandler) SetOwnName(w http.ResponseWriter, r *http.Request) error {
+	auth, ok := r.Context().Value(AuthorizationCtxKey).(*authorization.Authorization)
+	if !ok || !auth.IsKind(authorization.AccountToken) {
+		return NewHandlerError(nil, "wrong token kind", http.StatusForbidden).WithMessage("account token required")
+	}
+
+	var request struct {
+		OwnName *string `json:"own_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.OwnName == nil {
+		return NewHandlerError(err, "bad request", http.StatusBadRequest).WithMessage("no own_name in the request")
+	}
+
+	d, err := h.service.SetOwnName(chi.URLParam(r, "device_name"), auth.ID, *request.OwnName)
+	switch {
+	case errors.Is(err, device.ErrInvalidOwnName):
+		return NewHandlerError(err, "invalid own name", http.StatusBadRequest)
+	case errors.Is(err, services.ErrDeviceDoesNotBelongToAccount):
+		return NewHandlerError(err, "device does not belong to account", http.StatusForbidden)
+	case helpers.IsMySQLRecordNotFoundError(err):
+		return NewHandlerError(err, "device not found", http.StatusNotFound)
+	case err != nil:
+		return NewHandlerError(err, "internal server error", http.StatusInternalServerError).WithLevel(logrus.ErrorLevel)
+	}
+
+	d.Uploads = nil
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(&d)
+}
