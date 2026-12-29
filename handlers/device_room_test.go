@@ -19,7 +19,7 @@ import (
 func TestDeviceRoom(t *testing.T) {
 	s := newInvitationServer(t)
 	noError(t, s.db.AutoMigrate(&repositories.PropertyModel{}, &repositories.UploadModel{}, &repositories.DeviceTypeModel{},
-		&repositories.DeviceModel{}, &repositories.DeviceRoomModel{}, &repositories.MeasurementModel{}))
+		&repositories.DeviceModel{}, &repositories.DeviceRoomModel{}, &repositories.DeviceOwnNameModel{}, &repositories.MeasurementModel{}))
 	deviceType := repositories.DeviceTypeModel{Name: "room-test"}
 	noError(t, s.db.Create(&deviceType).Error)
 	account := repositories.AccountModel{CampaignModelID: s.campaign}
@@ -38,6 +38,7 @@ func TestDeviceRoom(t *testing.T) {
 	auth := handlers.NewAuthorizationHandler(s.auth)
 	r := chi.NewRouter()
 	r.Method("PUT", "/device/{device_name}/room", auth.Middleware(authorization.AccountToken)(handler.SetRoom))
+	r.Method("PUT", "/device/{device_name}/own_name", auth.Middleware(authorization.AccountToken)(handler.SetOwnName))
 	r.Method("POST", "/device/info", auth.Middleware(authorization.DeviceToken)(handler.Info))
 
 	call := func(method, path string, kind authorization.AuthKind, id uint, body string) (int, string) {
@@ -98,5 +99,39 @@ func TestDeviceRoom(t *testing.T) {
 	put("776B-000002", account.ID, `{"room":""}`, http.StatusOK)
 	if _, reply = call("POST", "/device/info", authorization.DeviceToken, ids[1], `{}`); !strings.Contains(reply, `"room_name":""`) {
 		t.Fatalf("info without a room: %s", reply)
+	}
+
+	// An own name, next to the room.
+	putName := func(name string, accountID uint, body string, want int) string {
+		t.Helper()
+		code, reply := call("PUT", "/device/"+name+"/own_name", authorization.AccountToken, accountID, body)
+		if code != want {
+			t.Fatalf("own name %s of %s: %d %s, want %d", body, name, code, reply, want)
+		}
+		return reply
+	}
+	if reply := putName("776B-000001", account.ID, `{"own_name":"  Zolder  links "}`, http.StatusOK); !strings.Contains(reply, `"own_name":"Zolder links"`) ||
+		!strings.Contains(reply, `"room":"living_room"`) {
+		t.Fatalf("reply without the own name: %s", reply)
+	}
+	putName("776B-000001", account.ID, `{"own_name":"Zolder links"}`, http.StatusOK) // the same: no second line
+	putName("776B-000001", account.ID, `{"own_name":"123456789012345678901"}`, http.StatusBadRequest)
+	putName("776B-000001", account.ID, `{"room":"kitchen"}`, http.StatusBadRequest)
+	putName("776B-000001", other.ID, `{"own_name":"x"}`, http.StatusForbidden)
+	putName("776B-000009", account.ID, `{"own_name":"x"}`, http.StatusNotFound)
+	stored, err = repository.Find(device.Device{ID: ids[0]})
+	noError(t, err)
+	_, err = repository.Update(stored)
+	noError(t, err)
+	devices, err = repository.GetAllByAccount(account.ID)
+	noError(t, err)
+	if devices[0].OwnName != "Zolder links" || devices[1].OwnName != "" {
+		t.Fatalf("own names: %+v", devices)
+	}
+	putName("776B-000001", account.ID, `{"own_name":""}`, http.StatusOK)
+	var names []repositories.DeviceOwnNameModel
+	noError(t, s.db.Where("device_id = ?", ids[0]).Order("id").Find(&names).Error)
+	if len(names) != 2 || names[0].OwnName != "Zolder links" || names[1].OwnName != "" {
+		t.Fatalf("history of own names: %+v", names)
 	}
 }

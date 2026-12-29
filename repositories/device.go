@@ -31,6 +31,7 @@ type DeviceModel struct {
 	ActivatedAt          *needforheat.Time
 	ReleasedAt           *needforheat.Time
 	Room                 string `gorm:"size:32"` // only written by SetRoom
+	OwnName              string `gorm:"size:20"` // only written by SetOwnName
 	Uploads              []UploadModel `gorm:"polymorphic:Instance;"`
 }
 
@@ -52,8 +53,22 @@ func (DeviceRoomModel) TableName() string {
 	return "device_room"
 }
 
-// Create a DeviceModel from a [device.Device]. Without its room: that is stored by SetRoom, and an update
-// for another reason must not put back an earlier one.
+// Every own name a device has had: a participant may type there where it was ("Attic left"). Apart from the measurements,
+// because it is free text and can hold personal data; leave it out of what is published.
+type DeviceOwnNameModel struct {
+	ID            uint             `gorm:"primaryKey"`
+	DeviceModelID uint             `gorm:"column:device_id;index;not null"`
+	OwnName       string           `gorm:"size:20"` // "": no own name any more
+	Since         needforheat.Time `gorm:"not null"`
+}
+
+// Set the name of the table in the database.
+func (DeviceOwnNameModel) TableName() string {
+	return "device_own_name"
+}
+
+// Create a DeviceModel from a [device.Device]. Without its room and own name: those are stored by SetRoom and
+// SetOwnName, and an update for another reason must not put back an earlier one.
 func MakeDeviceModel(device device.Device) DeviceModel {
 	var uploadModels []UploadModel
 
@@ -91,6 +106,7 @@ func (m *DeviceModel) fromModel() device.Device {
 		ActivatedAt:          m.ActivatedAt,
 		ReleasedAt:           m.ReleasedAt,
 		Room:                 m.Room,
+		OwnName:              m.OwnName,
 		Uploads:              uploads,
 	}
 }
@@ -250,5 +266,22 @@ func (r *DeviceRepository) SetRoom(id uint, room string, since needforheat.Time)
 			return err
 		}
 		return tx.Create(&DeviceRoomModel{DeviceModelID: id, Room: room, Since: since}).Error
+	})
+}
+
+// SetOwnName stores the own name of a device and adds it to the history; nothing when it has that name already.
+func (r *DeviceRepository) SetOwnName(id uint, name string, since needforheat.Time) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		var model DeviceModel
+		if err := tx.Select("id", "own_name").First(&model, id).Error; err != nil {
+			return err
+		}
+		if model.OwnName == name {
+			return nil
+		}
+		if err := tx.Model(&DeviceModel{}).Where("id = ?", id).Update("own_name", name).Error; err != nil {
+			return err
+		}
+		return tx.Create(&DeviceOwnNameModel{DeviceModelID: id, OwnName: name, Since: since}).Error
 	})
 }

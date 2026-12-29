@@ -206,3 +206,23 @@ func (s *DeviceService) SetRoom(name string, accountID uint, room string) (devic
 	d.Room = room
 	return d, nil
 }
+
+// SetOwnName stores what the participant calls a device, cleaned by device.CleanOwnName; "" for no own name.
+func (s *DeviceService) SetOwnName(name string, accountID uint, ownName string) (device.Device, error) {
+	ownName, err := device.CleanOwnName(ownName)
+	if err != nil {
+		return device.Device{}, err
+	}
+	d, err := s.repository.Find(device.Device{Name: name})
+	if err != nil {
+		return device.Device{}, err
+	}
+	if d.AccountID != accountID {
+		return device.Device{}, ErrDeviceDoesNotBelongToAccount
+	}
+	if err := s.repository.SetOwnName(d.ID, ownName, needforheat.Time(time.Now())); err != nil {
+		return device.Device{}, err
+	}
+	d.OwnName = ownName
+	return d, nil
+}
