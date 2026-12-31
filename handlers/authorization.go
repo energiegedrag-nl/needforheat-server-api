@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -51,6 +52,10 @@ func bearerToken(r *http.Request) (string, error) {
 // parse checks a token and returns what it allows, or a HandlerError.
 func (h *AuthorizationHandler) parse(token string) (*authorization.Authorization, error) {
 	auth, err := h.service.ParseTokenToAuthorization(token)
+	if errors.Is(err, authorization.ErrLegacyTokenCheck) {
+		// Not a 401: that would tell a device or app that its token is no good.
+		return nil, NewHandlerError(err, "internal server error", http.StatusInternalServerError).WithLevel(logrus.ErrorLevel)
+	}
 	if err != nil {
 		return nil, NewHandlerError(err, "unauthorized", http.StatusUnauthorized).WithMessage(fmt.Sprintf("error when parsing token: %s", err.Error()))
 	}
