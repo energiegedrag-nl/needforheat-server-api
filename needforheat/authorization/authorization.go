@@ -120,7 +120,7 @@ func ParseToken(tokenString string, keys Keys) (*ParsedToken, error) {
 		return nil, ErrInvalidToken
 	}
 
-	id, err := strconv.ParseUint(claims.RegisteredClaims.Subject, 10, 64)
+	id, err := strconv.ParseUint(claims.RegisteredClaims.Subject, 10, strconv.IntSize)
 	if err != nil {
 		return nil, err
 	}
