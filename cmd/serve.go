@@ -60,10 +60,12 @@ func handleServe(cmd *cobra.Command, args []string) error {
 	}
 
 	//Important services for admin and auth
-	authService, err := services.NewAuthorizationServiceFromFile("./data/key.pem")
+	authService, err := services.NewAuthorizationServiceFromFiles("./data/key.pem", "./data/token.key")
 	if err != nil {
 		logrus.Fatal(err)
 	}
+	authService.UseLegacyTokens(config.LegacyTokens, repositories.NewLegacyTokenRepository(db))
+	logrus.Info("tokens with an old signature (ES256): ", config.LegacyTokens)
 	authHandler := handlers.NewAuthorizationHandler(authService)
 
 	adminRepository, err := repositories.NewAdminRepository("./data/admins.db")
@@ -271,9 +273,10 @@ const (
 type Configuration struct {
 	DatabaseDSN       string
 	BaseURL           string
-	AdminAddr         string         // Listen address of the admin routes; empty: not served.
-	Location          *time.Location // Time zone whose offset devices get for their screen.
-	InvitationCodes   bool           // Put a short code in new invitations instead of a JWT.
+	AdminAddr         string              // Listen address of the admin routes; empty: not served.
+	Location          *time.Location      // Time zone whose offset devices get for their screen.
+	InvitationCodes   bool                // Put a short code in new invitations instead of a JWT.
+	LegacyTokens      services.LegacyMode // Which tokens with an old signature (ES256) are accepted.
 	downloadStartTime time.Time
 }
 
@@ -328,12 +331,18 @@ func getConfiguration() Configuration {
 		}
 	}
 
+	legacyTokens, err := services.ParseLegacyMode(os.Getenv("NFH_LEGACY_TOKENS"))
+	if err != nil {
+		logrus.Fatal("NFH_LEGACY_TOKENS: ", err)
+	}
+
 	return Configuration{
 		DatabaseDSN:       dsn,
 		BaseURL:           baseURL,
 		AdminAddr:         adminAddr,
 		Location:          location,
 		InvitationCodes:   invitationCodes,
+		LegacyTokens:      legacyTokens,
 		downloadStartTime: downloadStartTime,
 	}
 }

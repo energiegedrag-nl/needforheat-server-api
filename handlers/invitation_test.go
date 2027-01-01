@@ -80,7 +80,7 @@ func newInvitationServer(t *testing.T) *invitationServer {
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	noError(t, err)
-	auth, err := services.NewAuthorizationService(key)
+	auth, err := services.NewAuthorizationService(key, []byte("0123456789abcdef0123456789abcdef"))
 	noError(t, err)
 	repository := repositories.NewAccountRepository(db)
 	campaigns := services.NewCampaignService(repositories.NewCampaignRepository(db), nil, nil)

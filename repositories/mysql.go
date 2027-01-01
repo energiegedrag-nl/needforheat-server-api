@@ -70,6 +70,7 @@ func NewDatabaseConnectionAndMigrate(ctx context.Context, dsn string) (db *gorm.
 				&VaultBlobModel{},
 				&CampaignMailModel{},
 				&PropertyLabelModel{},
+				&LegacyTokenModel{},
 			)
 			if err != nil {
 				return db, err

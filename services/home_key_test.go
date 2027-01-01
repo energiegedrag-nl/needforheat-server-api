@@ -13,7 +13,7 @@ func TestHomeKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := NewAuthorizationService(key)
+		s, err := NewAuthorizationService(key, []byte("0123456789abcdef0123456789abcdef"))
 		if err != nil {
 			t.Fatal(err)
 		}
